@@ -1,7 +1,10 @@
 import axios from 'axios';
 
-// Use the deployed backend URL in production (VITE_API_URL), otherwise same-origin /api (Vite dev proxy).
-const api = axios.create({ baseURL: import.meta.env.VITE_API_URL || '/api' });
+// Base URL: deployed backend (VITE_API_URL, normalized to include /api) or same-origin /api (Vite dev proxy).
+const rawBase = import.meta.env.VITE_API_URL;
+const api = axios.create({
+  baseURL: rawBase ? (rawBase.replace(/\/+$/, '').endsWith('/api') ? rawBase.replace(/\/+$/, '') : `${rawBase.replace(/\/+$/, '')}/api`) : '/api',
+});
 
 api.interceptors.request.use((config) => {
   const token = sessionStorage.getItem('rohab_token');
