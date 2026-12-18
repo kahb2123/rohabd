@@ -1,6 +1,7 @@
 import axios from 'axios';
 
-const api = axios.create({ baseURL: '/api' });
+// Use the deployed backend URL in production (VITE_API_URL), otherwise same-origin /api (Vite dev proxy).
+const api = axios.create({ baseURL: import.meta.env.VITE_API_URL || '/api' });
 
 api.interceptors.request.use((config) => {
   const token = sessionStorage.getItem('rohab_token');
