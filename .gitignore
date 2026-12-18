@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.env
+backend/storage/uploads/
+backend/storage/thumbnails/
+*.log
+README.md

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="160" viewBox="0 0 520 160">
+  <rect width="520" height="160" fill="#242124"/>
+  <g fill="#D4AF73">
+    <rect x="40" y="60" width="8" height="40" rx="4"/>
+    <rect x="56" y="44" width="8" height="72" rx="4"/>
+    <rect x="72" y="28" width="8" height="104" rx="4"/>
+    <rect x="88" y="52" width="8" height="56" rx="4"/>
+    <rect x="104" y="68" width="8" height="24" rx="4"/>
+  </g>
+  <text x="140" y="78" font-family="Georgia, serif" font-size="54" font-weight="700" fill="#D4AF73">ROHAB</text>
+  <text x="142" y="108" font-family="Arial, sans-serif" font-size="20" letter-spacing="6" fill="#E9D5A5">EVENT &amp; DECOR</text>
+  <text x="142" y="136" font-family="Arial, sans-serif" font-size="16" fill="#FFF9F1">+251 91 104 7243</text>
+</svg>
