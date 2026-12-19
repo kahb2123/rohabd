@@ -7,6 +7,7 @@ import Logo from '../../components/common/Logo';
 export default function Login({ staff = false }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -40,8 +41,30 @@ export default function Login({ staff = false }) {
           </h2>
         </div>
         <form onSubmit={submit}>
-          <div className="form-group"><label>Email</label><input className="form-control" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
-          <div className="form-group"><label>Password</label><input className="form-control" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></div>
+          <div className="form-group"><label htmlFor="login-email">Email</label><input id="login-email" className="form-control" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
+          <div className="form-group">
+            <label htmlFor="login-password">Password</label>
+            <div className="password-input-wrap">
+              <input
+                id="login-password"
+                className="form-control"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+              <button
+                className="password-visibility-toggle"
+                type="button"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+                onClick={() => setShowPassword((visible) => !visible)}
+              >
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            </div>
+          </div>
           <button className="btn btn-primary" style={{ width: '100%' }} disabled={loading}>{loading ? 'Signing in...' : 'Sign In'}</button>
         </form>
         <div style={{ textAlign: 'center', marginTop: 18, fontSize: 13, color: 'var(--gray)' }}>
