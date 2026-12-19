@@ -60,7 +60,7 @@ export default function DashboardOverview() {
           <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)', background: 'var(--ivory)' }}>
             <h3 style={{ color: 'var(--burgundy)', margin: 0 }}>Inventory Alerts</h3>
           </div>
-          <div style={{ padding: 20, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+          <div className="dashboard-alert-grid" style={{ padding: 20, display: 'grid', gap: 16 }}>
             <div>
               <h4 style={{ color: 'var(--burgundy)', marginBottom: 10 }}>Low Stock</h4>
               {data.inventory_alerts.low_stock.length ? data.inventory_alerts.low_stock.slice(0, 6).map((i) => (
@@ -90,14 +90,14 @@ export default function DashboardOverview() {
       </div>
 
       {/* Booking Pipeline & Event Status - side by side grid */}
-      <div style={{ marginTop: 24, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: 20 }}>
+      <div className="dashboard-columns" style={{ marginTop: 24 }}>
 
         {/* Booking Pipeline */}
         <div className="card" style={{ padding: 0, display: 'flex', flexDirection: 'column' }}>
           <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)', background: 'var(--ivory)' }}>
             <h3 style={{ color: 'var(--burgundy)', margin: 0 }}>Booking Pipeline</h3>
           </div>
-          <div style={{ padding: 20, display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+          <div className="dashboard-pipeline-grid" style={{ padding: 20, display: 'grid', gap: 12 }}>
             <div style={{ textAlign: 'center', padding: '16px', background: 'var(--ivory)', borderRadius: 8, borderTop: '3px solid var(--gold)' }}>
               <div className="num" style={{ color: 'var(--burgundy)', fontSize: 28 }}>{s.pending_bookings}</div>
               <div className="lbl">Pending</div>
@@ -135,7 +135,7 @@ export default function DashboardOverview() {
           <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)', background: 'var(--ivory)' }}>
             <h3 style={{ color: 'var(--burgundy)', margin: 0 }}>Event Status & Revenue</h3>
           </div>
-          <div style={{ padding: 20, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+          <div className="dashboard-status-grid" style={{ padding: 20, display: 'grid', gap: 16 }}>
             <div>
               <h4 style={{ color: 'var(--burgundy)', marginBottom: 10 }}>Event Status</h4>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
