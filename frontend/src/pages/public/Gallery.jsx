@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import api, { apiUrl } from '../../services/api';
+import api, { apiUrl, handleGalleryImageError } from '../../services/api';
 import Loading from '../../components/common/Loading';
 
 const PLATFORM_LABEL = { upload: 'Uploaded Video', youtube: 'YouTube', tiktok: 'TikTok' };
@@ -93,7 +93,7 @@ export default function Gallery() {
               <div className="gallery-masonry">
                 {filteredPhotos.slice(0, visible).map((g, i) => (
                   <figure key={g.id} className="gallery-masonry-item reveal" style={{ transitionDelay: `${(i % 4) * 60}ms` }} onClick={() => setLightbox(g)}>
-                    <img src={apiUrl(`/api/gallery/public/${g.id}`)} alt={g.title || g.category_name} loading="lazy" />
+                    <img src={apiUrl(`/api/gallery/public/${g.id}`)} alt={g.title || g.category_name} loading="lazy" onError={(event) => handleGalleryImageError(event, g)} />
                     <figcaption>
                       {g.title && <span className="gallery-item-title">{g.title}</span>}
                       {g.category_name && <span className="gallery-item-cat">{g.category_name}</span>}
@@ -170,7 +170,7 @@ export default function Gallery() {
           {lightbox.media_type === 'video' ? (
             <VideoPlayer item={lightbox} />
           ) : (
-            <img src={apiUrl(`/api/gallery/public/${lightbox.id}`)} alt={lightbox.title} onClick={(e) => e.stopPropagation()} />
+            <img src={apiUrl(`/api/gallery/public/${lightbox.id}`)} alt={lightbox.title} onError={(event) => handleGalleryImageError(event, lightbox)} onClick={(e) => e.stopPropagation()} />
           )}
         </div>
       )}

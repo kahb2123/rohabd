@@ -13,6 +13,15 @@ export function apiUrl(path) {
   return `${API_BASE_URL.replace(/\/+$/, '')}${apiEndpoint}`;
 }
 
+export function handleGalleryImageError(event, item) {
+  const samplePhoto = /^\/uploads\/gallery\/sample-([a-z0-9-]+)\.jpg$/i.exec(item?.file_path || '');
+  if (!samplePhoto) return false;
+
+  const fallbackUrl = `https://images.unsplash.com/photo-${samplePhoto[1]}?auto=format&fit=crop&w=1200&q=80`;
+  if (event.currentTarget.src !== fallbackUrl) event.currentTarget.src = fallbackUrl;
+  return true;
+}
+
 const api = axios.create({
   baseURL: API_BASE_URL,
 });

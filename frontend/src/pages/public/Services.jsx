@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
-import api, { apiUrl } from '../../services/api';
+import api, { apiUrl, handleGalleryImageError } from '../../services/api';
 import Loading from '../../components/common/Loading';
 
 const SERVICE_DETAILS = [
@@ -293,6 +293,7 @@ export default function Services() {
                       src={imgSrc}
                       alt={img.title || `Gallery image ${img.id}`}
                       loading="lazy"
+                      onError={(event) => handleGalleryImageError(event, img)}
                       onClick={() => openLightbox(imgSrc)}
                     />
                     <figcaption>{img.title}</figcaption>

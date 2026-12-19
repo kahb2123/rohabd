@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import api, { apiUrl } from '../../services/api';
+import api, { apiUrl, handleGalleryImageError } from '../../services/api';
 import { useToast } from '../../components/common/Toast';
 import Loading from '../../components/common/Loading';
 
@@ -99,7 +99,7 @@ export default function GalleryAdmin() {
             : (g.media_type === 'image' ? apiUrl(`/api/gallery/public/${g.id}`) : apiUrl(`/api/gallery/public/${g.id}/thumb`));
           return (
             <div key={g.id} className="card" style={{ overflow: 'hidden', position: 'relative' }}>
-              <img src={thumb} alt={g.title} style={{ width: '100%', height: 160, objectFit: 'cover' }} onError={(e) => { e.currentTarget.style.opacity = 0.3; }} />
+              <img src={thumb} alt={g.title} style={{ width: '100%', height: 160, objectFit: 'cover' }} onError={(event) => { if (!handleGalleryImageError(event, g)) event.currentTarget.style.opacity = 0.3; }} />
               <div style={{ padding: 10 }}>
                 <div style={{ fontSize: 13, fontWeight: 600 }}>{g.title || g.category_name || 'Untitled'}</div>
                 <div style={{ fontSize: 11, color: 'var(--gray)', margin: '2px 0 6px' }}>

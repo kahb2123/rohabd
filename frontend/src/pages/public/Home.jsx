@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import api, { apiUrl } from '../../services/api';
+import api, { apiUrl, handleGalleryImageError } from '../../services/api';
 import { useScrollReveal } from '../../hooks/useScrollReveal';
 
 const heroImages = [
@@ -186,7 +186,7 @@ export default function Home() {
                 <div key={g.id} className="masonry-item" data-reveal style={{ transitionDelay: `${(i % 4) * 60}ms` }} onClick={() => setLightbox(g)}>
                   {g.media_type === 'video'
                     ? <video src={apiUrl(`/api/gallery/public/${g.id}`)} muted />
-                    : <img src={apiUrl(`/api/gallery/public/${g.id}`)} alt={g.title || g.category_name} />}
+                    : <img src={apiUrl(`/api/gallery/public/${g.id}`)} alt={g.title || g.category_name} onError={(event) => handleGalleryImageError(event, g)} />}
                   <span className="masonry-overlay">{g.title || g.category_name}</span>
                 </div>
               ))}
@@ -335,7 +335,7 @@ export default function Home() {
           <button className="lightbox-close" onClick={() => setLightbox(null)}>&times;</button>
           {lightbox.media_type === 'video'
             ? <video src={apiUrl(`/api/gallery/public/${lightbox.id}`)} controls autoPlay onClick={(e) => e.stopPropagation()} />
-            : <img src={apiUrl(`/api/gallery/public/${lightbox.id}`)} alt={lightbox.title} onClick={(e) => e.stopPropagation()} />}
+            : <img src={apiUrl(`/api/gallery/public/${lightbox.id}`)} alt={lightbox.title} onError={(event) => handleGalleryImageError(event, lightbox)} onClick={(e) => e.stopPropagation()} />}
         </div>
       )}
     </>
