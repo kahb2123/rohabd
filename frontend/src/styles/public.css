@@ -95,12 +95,13 @@
   .steps-grid { grid-template-columns: repeat(2, 1fr); }
   .pub-footer-grid { grid-template-columns: 1fr 1fr; }
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .pub-menu-toggle { display: block; }
   .pub-links {
     display: none; position: absolute; top: 74px; left: 0; right: 0;
     background: var(--ivory); flex-direction: column; padding: 18px; gap: 16px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--border); max-height: calc(100vh - 74px);
+    overflow-y: auto;
   }
   .pub-links.open { display: flex; }
 }

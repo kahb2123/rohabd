@@ -18,7 +18,13 @@ function resolveGalleryPath(p) {
 function serveFile(res, p, mime) {
   const { url, fp } = resolveGalleryPath(p);
   if (url) return res.redirect(url);
-  if (!fp || !fs.existsSync(fp)) throw new ApiError(404, 'File missing');
+  if (!fp || !fs.existsSync(fp)) {
+    const samplePhoto = typeof p === 'string' && /^\/uploads\/gallery\/sample-([a-z0-9-]+)\.jpg$/i.exec(p);
+    if (samplePhoto) {
+      return res.redirect(`https://images.unsplash.com/photo-${samplePhoto[1]}?auto=format&fit=crop&w=1200&q=80`);
+    }
+    throw new ApiError(404, 'File missing');
+  }
   res.setHeader('Content-Type', mime || 'application/octet-stream');
   fs.createReadStream(fp).pipe(res);
 }

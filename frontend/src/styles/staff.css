@@ -3,12 +3,13 @@
   display: flex; align-items: center; gap: 12px; padding: 12px 16px;
   background: var(--charcoal); color: #fff; position: sticky; top: 0; z-index: 50;
 }
+.staff-user-label { min-width: 0; max-width: 30vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .staff-nav {
   display: flex; gap: 8px; padding: 10px 14px; background: #fff;
-  border-bottom: 1px solid var(--border); position: sticky; top: 58px; z-index: 40;
+  border-bottom: 1px solid var(--border); position: sticky; top: 58px; z-index: 40; min-width: 0;
 }
 .staff-nav a {
-  flex: 1; text-align: center; padding: 12px; border-radius: 10px;
+  flex: 1 1 0; min-width: 0; text-align: center; padding: 12px; border-radius: 10px;
   font-weight: 600; font-size: 15px; color: var(--burgundy); background: var(--beige);
 }
 .staff-nav a.active { background: var(--burgundy); color: #fff; }
@@ -25,3 +26,15 @@
 .media-preview { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .media-preview img, .media-preview video { width: 90px; height: 90px; object-fit: cover; border-radius: 8px; }
 .progress-item { padding: 12px 0; border-bottom: 1px solid var(--border); }
+
+@media (max-width: 640px) {
+  .staff-nav { overflow-x: auto; justify-content: flex-start; }
+  .staff-nav a { flex: 0 0 auto; white-space: nowrap; padding: 10px 12px; font-size: 14px; }
+  .staff-content { padding: 12px; }
+}
+
+@media (max-width: 400px) {
+  .staff-header { gap: 8px; padding: 10px; }
+  .staff-user-label { max-width: 24vw; font-size: 12px; margin-right: 0 !important; }
+  .staff-header .btn { flex: 0 0 auto; padding: 7px 10px; }
+}

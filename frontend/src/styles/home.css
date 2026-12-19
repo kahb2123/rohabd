@@ -178,7 +178,11 @@
   .why-grid { grid-template-columns: 1fr; }
   .timeline { grid-template-columns: 1fr; }
   .masonry { columns: 1; }
-  .cta-section { padding: 70px 0; }
+  .cta-section { padding: 70px 0; background-attachment: scroll; }
   .cta-section h2 { font-size: 30px; }
   .about-grid { grid-template-columns: 1fr; }
+}
+
+@media (hover: none) {
+  .masonry-overlay { opacity: 1; }
 }

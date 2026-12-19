@@ -160,3 +160,7 @@
   .lightbox-nav.prev { left: 6px; }
   .lightbox-nav.next { right: 6px; }
 }
+
+@media (hover: none) {
+  .gallery-masonry-item figcaption { opacity: 1; transform: none; }
+}

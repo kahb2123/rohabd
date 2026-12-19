@@ -5,6 +5,17 @@ const { ApiError } = require('../utils/ApiError');
 const { asyncHandler } = require('../utils/helpers');
 const { ok, created } = require('../utils/respond');
 const { logActivity } = require('../services/audit');
+const { UPLOAD_ROOT } = require('../config/storage');
+
+const REVIEW_UPLOAD_DIR = path.join(UPLOAD_ROOT, 'reviews');
+
+function getReviewPhotoPath(photoPath) {
+  const prefix = '/uploads/reviews/';
+  if (typeof photoPath !== 'string' || !photoPath.startsWith(prefix)) return null;
+  const filename = path.basename(photoPath);
+  if (!filename || filename === '.' || filename === path.sep) return null;
+  return path.join(REVIEW_UPLOAD_DIR, filename);
+}
 
 const listPublic = asyncHandler(async (req, res) => {
   const [rows] = await pool.query(
@@ -18,8 +29,9 @@ const listPublic = asyncHandler(async (req, res) => {
 const servePhoto = asyncHandler(async (req, res) => {
   const [rows] = await pool.query('SELECT photo_path FROM reviews WHERE id=? AND is_approved=1 AND is_published=1', [req.params.id]);
   if (!rows[0] || !rows[0].photo_path) throw new ApiError(404, 'Not found');
-  const fp = path.resolve(rows[0].photo_path.replace(/^\//, ''));
-  if (!fs.existsSync(fp)) throw new ApiError(404, 'File missing');
+  const fp = getReviewPhotoPath(rows[0].photo_path);
+  if (!fp || !fs.existsSync(fp)) throw new ApiError(404, 'File missing');
+  res.type(fp);
   fs.createReadStream(fp).pipe(res);
 });
 
@@ -50,7 +62,8 @@ const update = asyncHandler(async (req, res) => {
   if (!cur[0]) throw new ApiError(404, 'Review not found');
   let photoPath = cur[0].photo_path;
   if (req.file) {
-    if (cur[0].photo_path) { try { fs.unlinkSync(path.resolve(cur[0].photo_path.replace(/^\//, ''))); } catch (e) {} }
+    const oldPhotoPath = getReviewPhotoPath(cur[0].photo_path);
+    if (oldPhotoPath && fs.existsSync(oldPhotoPath)) fs.unlinkSync(oldPhotoPath);
     photoPath = `/uploads/reviews/${req.file.filename}`;
   }
   await pool.query(
@@ -70,7 +83,8 @@ const update = asyncHandler(async (req, res) => {
 
 const remove = asyncHandler(async (req, res) => {
   const [cur] = await pool.query('SELECT photo_path FROM reviews WHERE id=?', [req.params.id]);
-  if (cur[0] && cur[0].photo_path) { try { fs.unlinkSync(path.resolve(cur[0].photo_path.replace(/^\//, ''))); } catch (e) {} }
+  const photoPath = cur[0] && getReviewPhotoPath(cur[0].photo_path);
+  if (photoPath && fs.existsSync(photoPath)) fs.unlinkSync(photoPath);
   await pool.query('DELETE FROM reviews WHERE id=?', [req.params.id]);
   ok(res, null, 'Review deleted');
 });

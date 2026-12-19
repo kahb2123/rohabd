@@ -53,7 +53,8 @@
   border: 1px solid #EAE2D8;
   border-radius: 999px;
   margin: 0 0 30px;
-  max-width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
   box-shadow: 0 4px 20px rgba(74, 21, 27, 0.04);
 }
 

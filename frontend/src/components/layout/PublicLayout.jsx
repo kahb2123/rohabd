@@ -20,10 +20,16 @@ export default function PublicLayout() {
       <header className="pub-nav">
         <div className="container pub-nav-inner">
           <Link to="/"><Logo size={42} /></Link>
-          <button className="pub-menu-toggle" onClick={() => setMenuOpen((o) => !o)} aria-label="Menu">
+          <button
+            className="pub-menu-toggle"
+            onClick={() => setMenuOpen((o) => !o)}
+            aria-label="Toggle navigation menu"
+            aria-expanded={menuOpen}
+            aria-controls="public-navigation"
+          >
             <span style={{ fontSize: 24 }}>&#9776;</span>
           </button>
-          <nav className={`pub-links ${menuOpen ? 'open' : ''}`}>
+          <nav id="public-navigation" className={`pub-links ${menuOpen ? 'open' : ''}`}>
             <NavLink to="/" end>Home</NavLink>
             <NavLink to="/about">About Us</NavLink>
             <NavLink to="/services">Services</NavLink>
