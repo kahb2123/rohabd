@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import api from '../../services/api';
+import api, { apiUrl } from '../../services/api';
 import { useToast } from '../../components/common/Toast';
 import Loading from '../../components/common/Loading';
 
@@ -95,8 +95,8 @@ export default function GalleryAdmin() {
       <div className="gallery-grid">
         {filtered.map((g) => {
           const thumb = g.thumbnail_path
-            ? (g.thumbnail_path.startsWith('http') ? g.thumbnail_path : `/api/gallery/public/${g.id}/thumb`)
-            : (g.media_type === 'image' ? `/api/gallery/public/${g.id}` : `/api/gallery/public/${g.id}/thumb`);
+            ? (g.thumbnail_path.startsWith('http') ? g.thumbnail_path : apiUrl(`/api/gallery/public/${g.id}/thumb`))
+            : (g.media_type === 'image' ? apiUrl(`/api/gallery/public/${g.id}`) : apiUrl(`/api/gallery/public/${g.id}/thumb`));
           return (
             <div key={g.id} className="card" style={{ overflow: 'hidden', position: 'relative' }}>
               <img src={thumb} alt={g.title} style={{ width: '100%', height: 160, objectFit: 'cover' }} onError={(e) => { e.currentTarget.style.opacity = 0.3; }} />

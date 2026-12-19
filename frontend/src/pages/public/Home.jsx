@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import api from '../../services/api';
+import api, { apiUrl } from '../../services/api';
 import { useScrollReveal } from '../../hooks/useScrollReveal';
 
 const heroImages = [
@@ -185,8 +185,8 @@ export default function Home() {
               {filteredGallery.slice(0, 6).map((g, i) => (
                 <div key={g.id} className="masonry-item" data-reveal style={{ transitionDelay: `${(i % 4) * 60}ms` }} onClick={() => setLightbox(g)}>
                   {g.media_type === 'video'
-                    ? <video src={`/api/gallery/public/${g.id}`} muted />
-                    : <img src={`/api/gallery/public/${g.id}`} alt={g.title || g.category_name} />}
+                    ? <video src={apiUrl(`/api/gallery/public/${g.id}`)} muted />
+                    : <img src={apiUrl(`/api/gallery/public/${g.id}`)} alt={g.title || g.category_name} />}
                   <span className="masonry-overlay">{g.title || g.category_name}</span>
                 </div>
               ))}
@@ -218,7 +218,7 @@ export default function Home() {
                     <p className="preview-review-text">“{rv.review_text}”</p>
                     <div className="preview-review-author">
                       {rv.photo_path ? (
-                        <img src={`/api/reviews/public/${rv.id}/photo`} alt={rv.customer_name} className="review-avatar" />
+                        <img src={apiUrl(`/api/reviews/public/${rv.id}/photo`)} alt={rv.customer_name} className="review-avatar" />
                       ) : (
                         <div className="review-avatar review-avatar-fallback">{rv.customer_name.charAt(0)}</div>
                       )}
@@ -334,8 +334,8 @@ export default function Home() {
         <div className="lightbox" onClick={() => setLightbox(null)}>
           <button className="lightbox-close" onClick={() => setLightbox(null)}>&times;</button>
           {lightbox.media_type === 'video'
-            ? <video src={`/api/gallery/public/${lightbox.id}`} controls autoPlay onClick={(e) => e.stopPropagation()} />
-            : <img src={`/api/gallery/public/${lightbox.id}`} alt={lightbox.title} onClick={(e) => e.stopPropagation()} />}
+            ? <video src={apiUrl(`/api/gallery/public/${lightbox.id}`)} controls autoPlay onClick={(e) => e.stopPropagation()} />
+            : <img src={apiUrl(`/api/gallery/public/${lightbox.id}`)} alt={lightbox.title} onClick={(e) => e.stopPropagation()} />}
         </div>
       )}
     </>

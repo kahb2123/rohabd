@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import api from '../../services/api';
+import api, { apiUrl } from '../../services/api';
 import Loading from '../../components/common/Loading';
 
 const PLATFORM_LABEL = { upload: 'Uploaded Video', youtube: 'YouTube', tiktok: 'TikTok' };
@@ -93,7 +93,7 @@ export default function Gallery() {
               <div className="gallery-masonry">
                 {filteredPhotos.slice(0, visible).map((g, i) => (
                   <figure key={g.id} className="gallery-masonry-item reveal" style={{ transitionDelay: `${(i % 4) * 60}ms` }} onClick={() => setLightbox(g)}>
-                    <img src={`/api/gallery/public/${g.id}`} alt={g.title || g.category_name} loading="lazy" />
+                    <img src={apiUrl(`/api/gallery/public/${g.id}`)} alt={g.title || g.category_name} loading="lazy" />
                     <figcaption>
                       {g.title && <span className="gallery-item-title">{g.title}</span>}
                       {g.category_name && <span className="gallery-item-cat">{g.category_name}</span>}
@@ -170,7 +170,7 @@ export default function Gallery() {
           {lightbox.media_type === 'video' ? (
             <VideoPlayer item={lightbox} />
           ) : (
-            <img src={`/api/gallery/public/${lightbox.id}`} alt={lightbox.title} onClick={(e) => e.stopPropagation()} />
+            <img src={apiUrl(`/api/gallery/public/${lightbox.id}`)} alt={lightbox.title} onClick={(e) => e.stopPropagation()} />
           )}
         </div>
       )}
@@ -184,8 +184,8 @@ function VideoGrid({ videos, onPlay }) {
     <div className="video-grid">
       {videos.map((v, i) => {
         const thumb = v.thumbnail_path
-          ? (v.thumbnail_path.startsWith('http') ? v.thumbnail_path : `/api/gallery/public/${v.id}/thumb`)
-          : `/api/gallery/public/${v.id}/thumb`;
+          ? (v.thumbnail_path.startsWith('http') ? v.thumbnail_path : apiUrl(`/api/gallery/public/${v.id}/thumb`))
+          : apiUrl(`/api/gallery/public/${v.id}/thumb`);
         return (
           <article key={v.id} className="video-card reveal" style={{ transitionDelay: `${(i % 4) * 60}ms` }} onClick={() => onPlay(v)}>
             <div className="video-thumb">
@@ -219,7 +219,7 @@ function VideoPlayer({ item }) {
       </div>
     );
   }
-  return <video src={`/api/gallery/public/${item.id}`} controls autoPlay onClick={(e) => e.stopPropagation()} />;
+  return <video src={apiUrl(`/api/gallery/public/${item.id}`)} controls autoPlay onClick={(e) => e.stopPropagation()} />;
 }
 
 function SocialCard({ platform, href, desc }) {

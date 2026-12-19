@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
-import api from '../../services/api';
+import api, { apiUrl } from '../../services/api';
 import Loading from '../../components/common/Loading';
 
 const SERVICE_DETAILS = [
@@ -286,7 +286,7 @@ export default function Services() {
           {previewImages.length > 0 ? (
             <div className="gallery-masonry" role="list">
               {previewImages.map((img, idx) => {
-                const imgSrc = `${s.base_url || ''}/api/gallery/public/${img.id}`;
+                const imgSrc = apiUrl(`/api/gallery/public/${img.id}`);
                 return (
                   <figure key={img.id} className="gallery-masonry-item reveal" ref={sectionRef} role="listitem" style={{ gridRowEnd: `span ${idx % 4 === 0 ? 2 : 1}` }}>
                     <img

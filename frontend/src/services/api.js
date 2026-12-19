@@ -1,9 +1,20 @@
 import axios from 'axios';
 
 // Base URL: deployed backend (VITE_API_URL, normalized to include /api) or same-origin /api (Vite dev proxy).
-const rawBase = import.meta.env.VITE_API_URL;
+const rawBase = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+export const API_BASE_URL = rawBase
+  ? (rawBase.endsWith('/api') ? rawBase : `${rawBase}/api`)
+  : '/api';
+
+export function apiUrl(path) {
+  if (/^https?:\/\//i.test(path)) return path;
+  const endpoint = path.startsWith('/') ? path : `/${path}`;
+  const apiEndpoint = endpoint.startsWith('/api/') ? endpoint.slice(4) : endpoint;
+  return `${API_BASE_URL.replace(/\/+$/, '')}${apiEndpoint}`;
+}
+
 const api = axios.create({
-  baseURL: rawBase ? (rawBase.replace(/\/+$/, '').endsWith('/api') ? rawBase.replace(/\/+$/, '') : `${rawBase.replace(/\/+$/, '')}/api`) : '/api',
+  baseURL: API_BASE_URL,
 });
 
 api.interceptors.request.use((config) => {
