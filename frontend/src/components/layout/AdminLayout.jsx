@@ -80,7 +80,7 @@ export default function AdminLayout() {
             &#9776;
           </button>
           <div style={{ flex: 1 }} />
-          <span className="admin-user-label">{user?.full_name} <span style={{ color: 'var(--gray)' }}>({user?.role_name})</span></span>
+          <span className="admin-user-label">{user?.full_name} <span className="admin-user-role">({user?.role_name})</span></span>
           <button className="btn btn-outline btn-sm" onClick={() => { logout(); navigate('/admin/login'); }}>Logout</button>
         </header>
         <main className="admin-content">

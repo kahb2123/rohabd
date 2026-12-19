@@ -18,12 +18,16 @@
 .admin-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .admin-topbar {
   display: flex; align-items: center; gap: 10px; padding: 12px 22px;
-  background: #fff; border-bottom: 1px solid var(--border); min-width: 0;
+  background: var(--burgundy); color: #fff; border-bottom: 2px solid var(--gold); min-width: 0;
   position: sticky; top: 0; z-index: 20;
 }
 .admin-content { padding: 26px; min-width: 0; }
 .admin-user-label { margin-right: 14px; font-size: 14px; }
+.admin-user-role { color: rgba(255,255,255,.76); }
 .admin-menu-toggle { flex: 0 0 auto; }
+.admin-topbar .admin-menu-toggle { color: var(--gold); }
+.admin-topbar .btn-outline { color: #fff; border-color: var(--gold); }
+.admin-topbar .btn-outline:hover { background: var(--gold); color: var(--burgundy); }
 .admin-sidebar-backdrop { display: none; }
 .password-input-wrap { position: relative; }
 .password-input-wrap .form-control { padding-right: 68px; }
