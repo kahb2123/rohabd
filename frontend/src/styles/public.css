@@ -7,6 +7,8 @@
 }
 .pub-nav-inner { display: flex; align-items: center; justify-content: space-between; height: 74px; }
 .pub-links { display: flex; align-items: center; gap: 26px; }
+.pub-nav-items, .pub-nav-actions { display: flex; align-items: center; gap: 26px; }
+.pub-mobile-menu-head { display: none; }
 .pub-links a { font-size: 15px; font-weight: 500; color: var(--charcoal); transition: color .2s; }
 .pub-links a:hover, .pub-links a.active { color: var(--burgundy); }
 /* Animated underline hover for text nav links (not buttons) */
@@ -19,6 +21,8 @@
 .pub-links a:not(.btn).active::after { width: 100%; }
 .pub-links a:not(.btn):hover { color: var(--burgundy); }
 .pub-links .btn { transition: transform .18s ease, box-shadow .2s ease, background .2s ease; }
+.pub-admin-icon { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.pub-admin-icon svg { stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .pub-links .btn:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(100,30,53,.22); }
 .pub-links .btn:active { transform: translateY(0) scale(.97); }
 .pub-links a:not(.btn):active { color: var(--gold); }
@@ -141,18 +145,52 @@
 @media (max-width: 900px) {
   .pub-menu-toggle { display: block; }
   .pub-links {
-    display: none; position: absolute; top: 74px; left: 0; right: 0;
-    background: var(--ivory); flex-direction: column; padding: 18px; gap: 16px;
-    border-bottom: 1px solid var(--border); max-height: calc(100vh - 74px);
-    overflow-y: auto;
+    position: fixed; inset: 0; z-index: 110;
+    display: flex; align-items: stretch; flex-direction: column; gap: 0;
+    padding: max(20px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+    background: rgba(18, 18, 18, 0.98); color: #fff;
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+    overflow-y: auto; overscroll-behavior: contain;
+    transform: translateX(100%); visibility: hidden; pointer-events: none;
+    transition: transform 0.3s ease-in-out, visibility 0.3s;
   }
-  .pub-links.open { display: flex; }
-  .pub-nav-home .pub-links { top: 100%; background: rgba(20,18,18,.96); border-bottom-color: rgba(255,255,255,.12); }
-  .pub-nav-home.is-scrolled .pub-links { background: #fff; border-bottom-color: var(--border); }
-  .pub-nav-home.is-scrolled .pub-links a:not(.btn) { color: var(--charcoal); }
-  .pub-nav-home .pub-links a:not(.btn):hover { color: #E5C47E; }
-  .pub-nav-home.is-scrolled .pub-links a:not(.btn):hover,
-  .pub-nav-home.is-scrolled .pub-links a:not(.btn).active { color: var(--burgundy); }
+  .pub-links.open {
+    transform: translateX(0); visibility: visible; pointer-events: auto;
+  }
+  .pub-mobile-menu-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding-bottom: 22px; border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .pub-menu-close {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 44px; height: 44px; padding: 0; border: 0;
+    background: transparent; color: #fff; cursor: pointer;
+  }
+  .pub-menu-close svg { stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  .pub-nav-items {
+    display: flex; flex-direction: column; align-items: stretch;
+    gap: 1.25rem; padding-top: 20px;
+  }
+  .pub-links .pub-nav-items a:not(.btn) {
+    display: block; padding: 0 0 1.25rem; border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    color: #fff; font-size: 17px;
+  }
+  .pub-links .pub-nav-items a:not(.btn)::after { display: none; }
+  .pub-links .pub-nav-items a:not(.btn):hover,
+  .pub-links .pub-nav-items a:not(.btn).active { color: #C5A059; }
+  .pub-nav-actions {
+    display: flex; flex-direction: column; align-items: center; gap: 12px;
+    width: 100%; margin-top: auto; padding-top: 28px;
+  }
+  .pub-links .pub-nav-actions .btn {
+    display: flex; align-items: center; justify-content: center;
+    width: 100%; max-width: 320px; min-height: 48px;
+    font-size: 15px; font-weight: 600;
+  }
+  .pub-links .pub-nav-actions .btn-gold { background: #C5A059; color: #121212; border-color: #C5A059; }
+  .pub-links .pub-nav-actions .pub-admin-icon {
+    color: #fff; border: 1px solid rgba(255, 255, 255, 0.4);
+  }
 }
 @media (max-width: 560px) {
   .pub-hero .container { padding-top: 76px; }

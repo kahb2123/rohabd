@@ -24,6 +24,15 @@ export default function PublicLayout() {
     return () => window.removeEventListener('scroll', updateScrollState);
   }, []);
 
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [menuOpen]);
+
   const s = settings || {};
   const navClassName = ['pub-nav', isHome && 'pub-nav-home', isHome && isScrolled && 'is-scrolled'].filter(Boolean).join(' ');
   return (
@@ -41,14 +50,37 @@ export default function PublicLayout() {
             <span style={{ fontSize: 24 }}>&#9776;</span>
           </button>
           <nav id="public-navigation" className={`pub-links ${menuOpen ? 'open' : ''}`}>
-            <NavLink to="/" end>Home</NavLink>
-            <NavLink to="/about">About Us</NavLink>
-            <NavLink to="/services">Services</NavLink>
-            <NavLink to="/gallery">Gallery</NavLink>
-            <NavLink to="/how-it-works">How It Works</NavLink>
-            <NavLink to="/contact">Contact</NavLink>
-            <Link to="/book" className="btn btn-gold btn-sm">Book an Event</Link>
-            <Link to="/admin/login" className="btn btn-ghost btn-sm pub-admin-icon" title="Admin / Staff Login">🔐 Login</Link>
+            <div className="pub-mobile-menu-head">
+              <Link to="/" aria-label="Rohab Decor & Event home"><Logo size={38} light /></Link>
+              <button
+                type="button"
+                className="pub-menu-close"
+                onClick={() => setMenuOpen(false)}
+                aria-label="Close navigation menu"
+              >
+                <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </div>
+            <div className="pub-nav-items">
+              <NavLink to="/" end>Home</NavLink>
+              <NavLink to="/about">About Us</NavLink>
+              <NavLink to="/services">Services</NavLink>
+              <NavLink to="/gallery">Gallery</NavLink>
+              <NavLink to="/how-it-works">How It Works</NavLink>
+              <NavLink to="/contact">Contact</NavLink>
+            </div>
+            <div className="pub-nav-actions">
+              <Link to="/book" className="btn btn-gold btn-sm">Book an Event</Link>
+              <Link to="/admin/login" className="btn btn-ghost btn-sm pub-admin-icon" title="Admin / Staff Login">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+                  <rect x="5" y="10" width="14" height="11" rx="2" />
+                  <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
+                </svg>
+                <span>Login</span>
+              </Link>
+            </div>
           </nav>
         </div>
       </header>
