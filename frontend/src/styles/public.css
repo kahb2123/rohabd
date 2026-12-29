@@ -146,9 +146,9 @@
   .pub-menu-toggle { display: block; }
   .pub-links {
     position: fixed; inset: 0; z-index: 110; width: 100vw;
-    height: 100vh; height: 100dvh; min-height: 100vh;
+    height: 100vh; min-height: 100vh; height: 100dvh; min-height: 100dvh;
     display: flex; align-items: stretch; flex-direction: column; gap: 0;
-    padding: max(20px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+    padding: max(20px, env(safe-area-inset-top)) 24px max(64px, calc(env(safe-area-inset-bottom) + 40px));
     background: rgba(18, 18, 18, 0.98); color: #fff;
     -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
     overflow-y: auto; overscroll-behavior: contain;
