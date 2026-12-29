@@ -6,20 +6,31 @@ import api from '../../services/api';
 export default function PublicLayout() {
   const [settings, setSettings] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
   const loc = useLocation();
+  const isHome = loc.pathname === '/';
 
   useEffect(() => {
     api.get('/settings/public').then((r) => setSettings(r.data.data)).catch(() => {});
     setMenuOpen(false);
+    setIsScrolled(false);
     window.scrollTo(0, 0);
   }, [loc.pathname]);
 
+  useEffect(() => {
+    const updateScrollState = () => setIsScrolled(window.scrollY > 24);
+    updateScrollState();
+    window.addEventListener('scroll', updateScrollState, { passive: true });
+    return () => window.removeEventListener('scroll', updateScrollState);
+  }, []);
+
   const s = settings || {};
+  const navClassName = ['pub-nav', isHome && 'pub-nav-home', isHome && isScrolled && 'is-scrolled'].filter(Boolean).join(' ');
   return (
     <div className="public-site">
-      <header className="pub-nav">
+      <header className={navClassName}>
         <div className="container pub-nav-inner">
-          <Link to="/"><Logo size={42} /></Link>
+          <Link to="/"><Logo size={42} light={isHome && !isScrolled} /></Link>
           <button
             className="pub-menu-toggle"
             onClick={() => setMenuOpen((o) => !o)}

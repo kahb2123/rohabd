@@ -89,13 +89,14 @@ export default function Home() {
   return (
     <>
       {/* 2. HERO */}
-      <section className="pub-hero" style={{ backgroundImage: `linear-gradient(rgba(36,33,36,.55),rgba(36,33,36,.68)), url('${heroImages[slide]}')` }}>
+      <section className="pub-hero" style={{ backgroundImage: `radial-gradient(circle, rgba(15,15,15,0.6) 0%, rgba(15,15,15,0.35) 100%), url('${heroImages[slide]}')` }}>
         <div className="container">
-          <h1 className="serif">Make Every Celebration Unforgettable.</h1>
-          <p>From elegant wedding decorations to professional sound systems and unforgettable celebrations, Rohab Decor &amp; Event brings your special occasions to life.</p>
+          <p className="pub-hero-eyebrow">Luxury Event Planning &amp; Production</p>
+          <h1 className="pub-hero-title">Make Every Celebration Unforgettable</h1>
+          <p className="pub-hero-copy">From intimate gatherings to grand celebrations, we create thoughtfully planned events that feel uniquely yours.</p>
           <div className="hero-btns">
-            <Link to="/services" className="btn btn-gold btn-lg">Explore Our Services</Link>
-            <Link to="/book" className="btn btn-primary btn-lg" style={{ background: '#fff', color: 'var(--burgundy)' }}>Book Your Event</Link>
+            <Link to="/book" className="btn btn-lg pub-hero-book">Book Your Event</Link>
+            <Link to="/services" className="btn btn-lg pub-hero-explore">Explore Our Services</Link>
           </div>
         </div>
       </section>
