@@ -51,8 +51,9 @@ export default function PublicLayout() {
           </button>
           <nav id="public-navigation" className={`pub-links ${menuOpen ? 'open' : ''}`}>
             <div className="pub-mobile-menu-head">
-              <Link to="/" aria-label="Rohab Decor & Event home">
-                <Logo size={42} light transparent showText={false} />
+              <Link to="/" className="pub-mobile-brand" aria-label="Rohab Decor & Event home">
+                <span>ROHAB</span>
+                <small>DECOR &amp; EVENT</small>
               </Link>
               <button
                 type="button"

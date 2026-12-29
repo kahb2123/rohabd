@@ -145,7 +145,8 @@
 @media (max-width: 900px) {
   .pub-menu-toggle { display: block; }
   .pub-links {
-    position: fixed; inset: 0; z-index: 110;
+    position: fixed; inset: 0; z-index: 110; width: 100vw;
+    height: 100vh; height: 100dvh; min-height: 100vh;
     display: flex; align-items: stretch; flex-direction: column; gap: 0;
     padding: max(20px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
     background: rgba(18, 18, 18, 0.98); color: #fff;
@@ -160,6 +161,18 @@
   .pub-mobile-menu-head {
     display: flex; align-items: center; justify-content: space-between;
     padding-bottom: 22px; border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .pub-links .pub-mobile-brand {
+    display: flex; flex-direction: column; padding: 0; line-height: 1;
+  }
+  .pub-links .pub-mobile-brand::after { display: none; }
+  .pub-mobile-brand span {
+    color: #C5A059; font-family: Georgia, 'Times New Roman', serif;
+    font-size: 23px; font-weight: 700; letter-spacing: 1px;
+  }
+  .pub-mobile-brand small {
+    margin-top: 5px; color: #E9D5A5; font-size: 10px;
+    font-weight: 600; letter-spacing: 2px;
   }
   .pub-menu-close {
     display: inline-flex; align-items: center; justify-content: center;
