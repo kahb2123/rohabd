@@ -1,7 +1,24 @@
 import React, { useEffect, useState } from 'react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import api from '../../services/api';
 import Loading from '../../components/common/Loading';
 import StatusBadge from '../../components/common/StatusBadge';
+
+const STATUS_COLORS = ['#4A151B', '#C8A96E'];
 
 export default function DashboardOverview() {
   const [data, setData] = useState(null);
@@ -9,6 +26,16 @@ export default function DashboardOverview() {
   if (!data) return <Loading />;
   const s = data.stats;
   const a = data.analytics;
+  const monthlyBookings = (a?.bookings_by_month || [])
+    .slice(0, 6)
+    .reverse()
+    .map((item) => ({ ...item, count: Number(item.count) || 0 }));
+  const bookingsByType = (a?.bookings_by_type || [])
+    .map((item) => ({ ...item, count: Number(item.count) || 0 }));
+  const bookingStatuses = [
+    { status: 'Confirmed', count: Number(a?.confirmed_vs_pending?.confirmed) || 0 },
+    { status: 'Pending', count: Number(a?.confirmed_vs_pending?.pending) || 0 },
+  ].filter((item) => item.count > 0);
 
   const kpis = [
     ['Total Bookings', s.total_bookings, 'var(--burgundy)'],
@@ -29,6 +56,55 @@ export default function DashboardOverview() {
             <div className="lbl">{l}</div>
           </div>
         ))}
+      </div>
+
+      <div className="dashboard-chart-grid">
+        <section className="card dashboard-chart-card dashboard-chart-trend">
+          <h3>Bookings Trend</h3>
+          {monthlyBookings.length ? (
+            <ResponsiveContainer width="100%" height={280}>
+              <LineChart data={monthlyBookings} margin={{ top: 12, right: 16, bottom: 8, left: 0 }}>
+                <CartesianGrid vertical={false} stroke="#EAE2D8" strokeDasharray="3 3" />
+                <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#6b6b6b' }} axisLine={false} tickLine={false} />
+                <YAxis allowDecimals={false} width={32} tick={{ fontSize: 12, fill: '#6b6b6b' }} axisLine={false} tickLine={false} />
+                <Tooltip />
+                <Line type="monotone" dataKey="count" name="Bookings" stroke="#4A151B" strokeWidth={3} dot={{ r: 4, fill: '#C8A96E' }} activeDot={{ r: 6 }} />
+              </LineChart>
+            </ResponsiveContainer>
+          ) : <p className="dashboard-chart-empty">No monthly booking data yet.</p>}
+        </section>
+
+        <section className="card dashboard-chart-card">
+          <h3>Bookings by Type</h3>
+          {bookingsByType.length ? (
+            <ResponsiveContainer width="100%" height={280}>
+              <BarChart data={bookingsByType} layout="vertical" margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
+                <CartesianGrid horizontal={false} stroke="#EAE2D8" strokeDasharray="3 3" />
+                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 12, fill: '#6b6b6b' }} axisLine={false} tickLine={false} />
+                <YAxis type="category" dataKey="type" width={90} tick={{ fontSize: 12, fill: '#6b6b6b' }} axisLine={false} tickLine={false} />
+                <Tooltip />
+                <Bar dataKey="count" name="Bookings" fill="#C8A96E" radius={[0, 5, 5, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          ) : <p className="dashboard-chart-empty">No booking type data yet.</p>}
+        </section>
+
+        <section className="card dashboard-chart-card">
+          <h3>Booking Status</h3>
+          {bookingStatuses.length ? (
+            <ResponsiveContainer width="100%" height={280}>
+              <PieChart>
+                <Pie data={bookingStatuses} dataKey="count" nameKey="status" cx="50%" cy="48%" outerRadius={88} label={({ status, count }) => `${status}: ${count}`}>
+                  {bookingStatuses.map((item, index) => (
+                    <Cell key={item.status} fill={STATUS_COLORS[index % STATUS_COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip />
+                <Legend verticalAlign="bottom" height={28} />
+              </PieChart>
+            </ResponsiveContainer>
+          ) : <p className="dashboard-chart-empty">No booking status data yet.</p>}
+        </section>
       </div>
 
       {/* Upcoming Events & Inventory Alerts - stacked column */}
@@ -115,19 +191,6 @@ export default function DashboardOverview() {
               <div className="lbl">Cancelled</div>
             </div>
           </div>
-          <div style={{ padding: '0 20px 20px', borderTop: '1px solid var(--border)' }}>
-            <h4 style={{ color: 'var(--burgundy)', marginBottom: 12 }}>Bookings by Type</h4>
-            {a?.bookings_by_type?.length ? (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8 }}>
-                {a.bookings_by_type.map((b) => (
-                  <div key={b.type} style={{ padding: '10px', background: '#fff', border: '1px solid var(--border)', borderRadius: 8, display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ fontSize: 13 }}>{b.type}</span>
-                    <strong style={{ color: 'var(--burgundy)' }}>{b.count}</strong>
-                  </div>
-                ))}
-              </div>
-            ) : <p style={{ color: 'var(--gray)' }}>No data</p>}
-          </div>
         </div>
 
         {/* Event Status & Revenue */}
@@ -173,15 +236,6 @@ export default function DashboardOverview() {
                   <strong>{s.confirmed_events}</strong>
                 </div>
               </div>
-            </div>
-          </div>
-          {/* Monthly trend mini chart placeholder */}
-          <div style={{ padding: '0 20px 20px', borderTop: '1px solid var(--border)' }}>
-            <h4 style={{ color: 'var(--burgundy)', marginBottom: 10 }}>Bookings Trend (Last 6 Months)</h4>
-            <div style={{ height: 60, background: 'var(--ivory)', borderRadius: 8, display: 'flex', alignItems: 'flex-end', padding: '0 12px', gap: 4 }}>
-              {a?.bookings_by_month?.slice(0, 6).reverse().map((m, i) => (
-                <div key={m.month} style={{ flex: 1, height: `${Math.max(20, (m.count / Math.max(...a.bookings_by_month.slice(0,6).map(x=>x.count), 1)) * 50)}px`, background: i === 5 ? 'var(--burgundy)' : 'var(--gold)', borderRadius: '3px 3px 0 0', transition: 'height .3s' }} title={`${m.month}: ${m.count}`} />
-              ))}
             </div>
           </div>
         </div>
