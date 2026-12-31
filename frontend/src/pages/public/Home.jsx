@@ -3,10 +3,17 @@ import { Link } from 'react-router-dom';
 import api, { apiUrl, handleGalleryImageError } from '../../services/api';
 import { useScrollReveal } from '../../hooks/useScrollReveal';
 
-const heroImages = [
-  'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1600&q=80',
-  'https://images.unsplash.com/photo-1465495976277-4387d4b0b4c6?auto=format&fit=crop&w=1600&q=80',
-  'https://images.unsplash.com/photo-1507504031003-b417219a0fde?auto=format&fit=crop&w=1600&q=80',
+const HERO_IMAGE = 'https://images.unsplash.com/photo-1792015939252-232064694652?auto=format&fit=crop&w=2560&q=95';
+
+const HERO_PARTICLES = [
+  [5, 18, 8, 17, -2, 1], [11, 72, 5, 21, -9, 1], [16, 40, 11, 19, -5, 2],
+  [21, 86, 6, 23, -12, 1], [26, 24, 4, 18, -7, 1], [31, 61, 9, 22, -3, 2],
+  [36, 12, 6, 20, -14, 1], [40, 78, 12, 24, -8, 2], [45, 34, 5, 18, -11, 1],
+  [49, 91, 8, 21, -4, 2], [54, 19, 10, 23, -13, 1], [58, 67, 4, 19, -6, 1],
+  [63, 43, 7, 22, -10, 2], [68, 84, 11, 20, -1, 2], [72, 11, 5, 24, -9, 1],
+  [77, 57, 8, 18, -12, 1], [82, 29, 12, 21, -5, 2], [86, 74, 6, 23, -14, 1],
+  [90, 16, 9, 19, -8, 2], [94, 48, 4, 22, -3, 1], [8, 51, 12, 24, -11, 2],
+  [70, 93, 7, 20, -6, 1],
 ];
 
 const WHY = [
@@ -60,7 +67,6 @@ export default function Home() {
   const [gallery, setGallery] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [faqs, setFaqs] = useState([]);
-  const [slide, setSlide] = useState(0);
   const [openFaq, setOpenFaq] = useState(null);
   const [lightbox, setLightbox] = useState(null);
 
@@ -70,11 +76,30 @@ export default function Home() {
     api.get('/gallery/public').then((r) => setGallery(r.data.data)).catch(() => {});
     api.get('/reviews/public').then((r) => setReviews(r.data.data)).catch(() => {});
     api.get('/faqs/public').then((r) => setFaqs(r.data.data)).catch(() => {});
-    const t = setInterval(() => setSlide((s) => (s + 1) % heroImages.length), 5000);
-    return () => clearInterval(t);
   }, []);
 
   useScrollReveal([services, gallery, reviews, faqs]);
+
+  const handleHeroMouseMove = (event) => {
+    if (!window.matchMedia('(hover: hover)').matches) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const x = (event.clientX - bounds.left) / bounds.width - 0.5;
+    const y = (event.clientY - bounds.top) / bounds.height - 0.5;
+    const style = event.currentTarget.style;
+
+    style.setProperty('--mouse-x', `${-x * 24}px`);
+    style.setProperty('--mouse-y', `${-y * 24}px`);
+    style.setProperty('--foreground-x', `${-x * 44}px`);
+    style.setProperty('--foreground-y', `${-y * 44}px`);
+  };
+
+  const resetHeroMouse = (event) => {
+    const style = event.currentTarget.style;
+    style.removeProperty('--mouse-x');
+    style.removeProperty('--mouse-y');
+    style.removeProperty('--foreground-x');
+    style.removeProperty('--foreground-y');
+  };
 
   const s = settings;
   const galleryCats = ['All', ...Array.from(new Set(gallery.map((g) => g.category_name).filter(Boolean)))];
@@ -89,8 +114,30 @@ export default function Home() {
   return (
     <>
       {/* 2. HERO */}
-      <section className="pub-hero" style={{ backgroundImage: `radial-gradient(circle, rgba(15,15,15,0.6) 0%, rgba(15,15,15,0.35) 100%), url('${heroImages[slide]}')` }}>
-        <div className="container">
+      <section className="pub-hero" onMouseMove={handleHeroMouseMove} onMouseLeave={resetHeroMouse}>
+        <div className="pub-hero-bg" aria-hidden="true">
+          <div className="pub-hero-bg-image" style={{ '--hero-image': `url('${HERO_IMAGE}')` }} />
+        </div>
+        <div className="pub-hero-depth" aria-hidden="true" />
+        <div className="pub-hero-vignette" aria-hidden="true" />
+        <div className="pub-hero-particles" aria-hidden="true">
+          {HERO_PARTICLES.map(([left, top, size, duration, delay, blur], index) => (
+            <span
+              key={index}
+              className="pub-hero-particle"
+              style={{
+                left: `${left}%`,
+                top: `${top}%`,
+                '--particle-size': `${size}px`,
+                '--mobile-particle-size': `${Math.max(3, size * 0.75)}px`,
+                animationDuration: `${duration}s`,
+                animationDelay: `${delay}s`,
+                filter: `blur(${blur}px)`,
+              }}
+            />
+          ))}
+        </div>
+        <div className="container pub-hero-content">
           <p className="pub-hero-eyebrow">Luxury Event Planning &amp; Production</p>
           <h1 className="pub-hero-title">Make Every Celebration Unforgettable</h1>
           <p className="pub-hero-copy">From intimate gatherings to grand celebrations, we create thoughtfully planned events that feel uniquely yours.</p>
