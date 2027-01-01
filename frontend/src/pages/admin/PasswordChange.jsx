@@ -9,7 +9,7 @@ export default function PasswordChange() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const { push } = useToast();
-  const { user, setUser, logout } = useAuth();
+  const { user, setUser, logout, can } = useAuth();
   const navigate = useNavigate();
 
   const submit = async (e) => {
@@ -30,7 +30,9 @@ export default function PasswordChange() {
       const updated = { ...user, must_change_password: false };
       sessionStorage.setItem('rohab_user', JSON.stringify(updated));
       setUser(updated);
-      if (updated.staff_id && updated.role_name === 'Staff Member') {
+      if (can('bookings.create') && !can('bookings.manage')) {
+        navigate('/sales');
+      } else if (updated.staff_id && updated.role_name === 'Staff Member') {
         navigate('/staff');
       } else {
         navigate('/admin');

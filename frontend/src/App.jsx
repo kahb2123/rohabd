@@ -46,6 +46,8 @@ import StaffLogin from './pages/staff/StaffLogin';
 import StaffEvents from './pages/staff/StaffEvents';
 import StaffProgress from './pages/staff/StaffProgress';
 import StaffBom from './pages/staff/StaffBom';
+import SalesLayout from './components/layout/SalesLayout';
+import SalesBooking from './pages/sales/SalesBooking';
 
 export default function App() {
   return (
@@ -56,10 +58,11 @@ export default function App() {
 }
 
 function PasswordChangeRedirect() {
-  const { user, loading } = useAuth();
+  const { user, loading, can } = useAuth();
   const { pathname } = useLocation();
   const isStaff = user?.staff_id && user?.role_name === 'Staff Member';
-  if (!loading && user && user.must_change_password && isStaff && pathname !== '/admin/change-password') {
+  const isSales = can('bookings.create') && !can('bookings.manage');
+  if (!loading && user && user.must_change_password && (isStaff || isSales) && pathname !== '/admin/change-password') {
     return <Navigate to="/admin/change-password" replace />;
   }
   return null;
@@ -84,6 +87,7 @@ function AppRouter() {
 
           <Route path="/admin/login" element={<Login />} />
           <Route path="/staff/login" element={<StaffLogin />} />
+          <Route path="/sales/login" element={<Login sales />} />
 
           <Route path="/admin" element={<ProtectedRoute><AdminLayout /></ProtectedRoute>}>
             <Route index element={<DashboardOverview />} />
@@ -115,6 +119,10 @@ function AppRouter() {
             <Route index element={<StaffEvents />} />
             <Route path="bom" element={<StaffBom />} />
             <Route path="progress" element={<StaffProgress />} />
+          </Route>
+
+          <Route path="/sales" element={<ProtectedRoute sales><SalesLayout /></ProtectedRoute>}>
+            <Route index element={<SalesBooking />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

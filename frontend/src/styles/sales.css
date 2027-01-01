@@ -1,0 +1,71 @@
+.sales-shell { min-height: 100vh; background: #f7f4f0; }
+.sales-header { display: flex; align-items: center; gap: 13px; min-height: 70px; padding: 10px clamp(16px, 4vw, 42px); background: #242124; color: #fff; box-shadow: 0 3px 14px rgba(32, 24, 24, .12); }
+.sales-header-title { display: grid; gap: 3px; }
+.sales-header-title strong { color: #fff; font-family: var(--font-serif, Georgia, serif); font-size: 15px; }
+.sales-header-title span { color: #c9b9ae; font-size: 11px; }
+.sales-header-spacer { flex: 1; }
+.sales-user-name { max-width: 220px; overflow: hidden; color: #eee5de; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.sales-header .btn { border-color: #6a5a59; color: #fff; }
+.sales-header .btn:hover { background: rgba(255,255,255,.1); }
+.sales-content { width: min(1120px, calc(100% - 36px)); margin: 0 auto; padding: 30px 0 55px; }
+.sales-page-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin-bottom: 20px; }
+.sales-eyebrow { color: #a88654; font-size: 10px; font-weight: 800; letter-spacing: .15em; }
+.sales-page-heading h1, .sales-booking-success h1 { margin: 5px 0 6px; color: #5C1A2B; font-family: var(--font-serif, Georgia, serif); font-size: clamp(24px, 3vw, 32px); }
+.sales-page-heading p { margin: 0; color: #746961; font-size: 13px; }
+.sales-pending-note { display: flex; max-width: 310px; align-items: center; gap: 9px; padding: 10px 12px; border: 1px solid #e8ddcc; border-radius: 9px; background: #fffaf2; color: #725d42; font-size: 11px; line-height: 1.4; }
+.sales-pending-note span { display: grid; width: 19px; height: 19px; flex: 0 0 19px; place-items: center; border-radius: 50%; background: #f1e4ce; color: #886b3e; font-weight: 800; }
+.sales-form { display: grid; gap: 14px; }
+.sales-form-section { padding: clamp(16px, 2.5vw, 25px); border: 1px solid #e8dfd7; border-radius: 13px; background: #fff; box-shadow: 0 5px 18px rgba(50, 34, 30, .04); }
+.sales-section-heading { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 19px; padding-bottom: 13px; border-bottom: 1px solid #f0e9e2; }
+.sales-section-heading > span { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; border: 1px solid #eadbc7; border-radius: 10px; background: #faf4ea; color: #9c7847; font-size: 10px; font-weight: 800; }
+.sales-section-heading h2 { margin: 0; color: #5C1A2B; font-family: var(--font-serif, Georgia, serif); font-size: 18px; }
+.sales-section-heading p { margin: 4px 0 0; color: #887b72; font-size: 11px; line-height: 1.45; }
+.sales-fields-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; }
+.sales-field { display: grid; min-width: 0; align-content: start; gap: 6px; color: #514542; font-size: 11px; font-weight: 700; }
+.sales-field > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.sales-field b, .sales-form-footer p b { color: #a23c39; }
+.sales-field small { color: #a1958b; font-size: 9px; font-weight: 500; }
+.sales-field .form-control { min-width: 0; min-height: 40px; border-color: #e6ddd5; border-radius: 7px; background-color: #fff; color: #342b2b; font-size: 12px; }
+.sales-field textarea.form-control { min-height: 74px; resize: vertical; }
+.sales-fields-wide { margin-top: 15px; }
+.sales-service-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.sales-service-choice { display: flex; min-width: 0; align-items: flex-start; gap: 10px; padding: 11px 12px; border: 1px solid #ebe3dc; border-radius: 9px; background: #fff; cursor: pointer; transition: border-color .15s, background .15s; }
+.sales-service-choice.selected { border-color: #c5a36d; background: #fffcf6; }
+.sales-service-choice input { width: 15px; height: 15px; flex: 0 0 15px; margin: 1px 0 0; accent-color: #5C1A2B; }
+.sales-service-choice span { display: grid; min-width: 0; gap: 4px; }
+.sales-service-choice strong { color: #49393a; font-size: 11px; }
+.sales-service-choice small { color: #887b72; font-size: 10px; font-weight: 400; line-height: 1.4; }
+.sales-service-empty { color: #887b72; font-size: 11px; }
+.sales-notes-fields { margin-top: 16px; }
+.sales-form-footer { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 21px; padding-top: 16px; border-top: 1px solid #f0e9e2; }
+.sales-form-footer p { margin: 0; color: #887b72; font-size: 10px; line-height: 1.4; }
+.sales-form-footer .btn { min-height: 42px; padding: 10px 18px; background: #5C1A2B; border-color: #5C1A2B; white-space: nowrap; }
+.sales-form-footer .btn:disabled { cursor: wait; opacity: .65; }
+.sales-booking-success { display: grid; justify-items: center; width: min(560px, 100%); margin: 65px auto; padding: 38px 28px; border: 1px solid #e8dfd7; border-radius: 16px; background: #fff; box-shadow: 0 12px 35px rgba(50, 34, 30, .08); text-align: center; }
+.sales-success-mark { display: grid; width: 58px; height: 58px; place-items: center; margin-bottom: 16px; border-radius: 50%; background: #eaf3ea; color: #3a7546; font-size: 28px; font-weight: 700; }
+.sales-booking-success h1 { font-size: 28px; }
+.sales-booking-success > p { margin: 4px 0 17px; color: #766b64; font-size: 13px; line-height: 1.5; }
+.sales-reference { display: grid; gap: 5px; width: min(300px, 100%); margin-bottom: 20px; padding: 13px; border: 1px dashed #d9c9b7; border-radius: 9px; background: #fbf8f4; }
+.sales-reference span { color: #95877d; font-size: 10px; text-transform: uppercase; letter-spacing: .07em; }
+.sales-reference strong { color: #5C1A2B; font-size: 20px; letter-spacing: .06em; }
+
+@media (max-width: 700px) {
+  .sales-content { width: min(100% - 24px, 600px); padding-top: 20px; }
+  .sales-page-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .sales-pending-note { max-width: none; }
+  .sales-fields-grid, .sales-service-list { grid-template-columns: 1fr; gap: 12px; }
+}
+
+@media (max-width: 480px) {
+  .sales-header { gap: 8px; min-height: 62px; padding: 9px 11px; }
+  .sales-header-title strong { font-size: 12px; }
+  .sales-header-title span { font-size: 9px; }
+  .sales-user-name { max-width: 25vw; font-size: 10px; }
+  .sales-header .btn { padding: 7px 9px; font-size: 10px; }
+  .sales-form-section { padding: 15px 13px; }
+  .sales-section-heading { gap: 9px; }
+  .sales-section-heading h2 { font-size: 16px; }
+  .sales-form-footer { align-items: stretch; flex-direction: column; }
+  .sales-form-footer .btn { width: 100%; }
+  .sales-booking-success { margin: 25px auto; padding: 29px 18px; }
+}

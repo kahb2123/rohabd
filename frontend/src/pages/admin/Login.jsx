@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../components/common/Toast';
 import Logo from '../../components/common/Logo';
 
-export default function Login({ staff = false }) {
+export default function Login({ staff = false, sales = false }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -19,8 +19,11 @@ export default function Login({ staff = false }) {
     try {
       const u = await login(email, password);
       const isStaff = u.staff_id && u.role_name === 'Staff Member';
-      if (u.must_change_password && isStaff) {
+      const isSales = u.permissions?.includes('bookings.create') && !u.permissions?.includes('bookings.manage');
+      if (u.must_change_password && (isStaff || isSales)) {
         navigate('/admin/change-password');
+      } else if (isSales) {
+        navigate('/sales');
       } else if (isStaff) {
         navigate('/staff');
       } else {
@@ -37,7 +40,7 @@ export default function Login({ staff = false }) {
         <div style={{ textAlign: 'center', marginBottom: 22 }}>
           <div style={{ display: 'flex', justifyContent: 'center' }}><Logo size={52} /></div>
           <h2 style={{ color: 'var(--burgundy)', marginTop: 16, marginBottom: 0 }}>
-            {staff ? 'Staff Login' : 'Admin Login'}
+            {sales ? 'Sales & Contact Center Login' : staff ? 'Staff Login' : 'Admin Login'}
           </h2>
         </div>
         <form onSubmit={submit}>
@@ -69,8 +72,9 @@ export default function Login({ staff = false }) {
         </form>
         <div style={{ textAlign: 'center', marginTop: 18, fontSize: 13, color: 'var(--gray)' }}>
           <Link to="/">Back to website</Link>
-          {!staff && <span> &middot; <Link to="/staff/login">Staff login</Link></span>}
+          {!staff && !sales && <><span> &middot; <Link to="/staff/login">Staff login</Link></span><span> &middot; <Link to="/sales/login">Sales login</Link></span></>}
           {staff && <span> &middot; <Link to="/admin/login">Admin login</Link></span>}
+          {sales && <span> &middot; <Link to="/admin/login">Admin login</Link></span>}
         </div>
       </div>
     </div>

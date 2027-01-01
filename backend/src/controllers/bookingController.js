@@ -90,6 +90,80 @@ const submitPublic = asyncHandler(async (req, res) => {
   created(res, { reference, booking_id: bookingId }, 'Booking submitted successfully');
 });
 
+const submitStaff = asyncHandler(async (req, res) => {
+  const b = req.body || {};
+  const source = String(b.source || '');
+  if (!b.full_name || !String(b.full_name).trim() || !b.phone || !String(b.phone).trim()) {
+    throw new ApiError(400, 'Full name and phone are required');
+  }
+  if (!b.event_type || !String(b.event_type).trim()) throw new ApiError(400, 'Event type is required');
+  if (!b.event_date) throw new ApiError(400, 'Event date is required');
+  if (!b.event_venue && !b.venue_address) throw new ApiError(400, 'Event location is required');
+  if (!['Walk-in', 'Phone'].includes(source)) throw new ApiError(400, 'Choose Walk-in or Phone as the booking source');
+
+  let serviceIds = b.service_ids || [];
+  if (typeof serviceIds === 'string') {
+    try { serviceIds = JSON.parse(serviceIds); } catch { throw new ApiError(400, 'Service selection is invalid'); }
+  }
+  if (!Array.isArray(serviceIds) || serviceIds.some((id) => !Number.isInteger(Number(id)) || Number(id) < 1)) {
+    throw new ApiError(400, 'Service selection is invalid');
+  }
+
+  const conn = await pool.getConnection();
+  let bookingId;
+  let reference;
+  try {
+    await conn.beginTransaction();
+    const customerId = await resolveCustomer(conn, b);
+    const internalNotes = [
+      `Created by Sales / Contact Center via ${source}.`,
+      String(b.internal_notes || '').trim(),
+    ].filter(Boolean).join('\n');
+    const [ins] = await conn.query(
+      `INSERT INTO bookings (reference, customer_id, event_type, event_date, event_start_time, event_end_time,
+        event_venue, venue_address, expected_guests, event_description, special_requirements, decoration_style,
+        estimated_budget, preferred_package_id, additional_notes, internal_notes, status)
+       VALUES ('TEMP',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'Pending')`,
+      [customerId, String(b.event_type).trim(), b.event_date, b.event_start_time || null, b.event_end_time || null,
+        b.event_venue || null, b.venue_address || null, b.expected_guests || null, b.event_description || null,
+        b.special_requirements || null, b.decoration_style || null, b.estimated_budget || null,
+        b.preferred_package_id || null, b.additional_notes || null, internalNotes]
+    );
+    bookingId = ins.insertId;
+    reference = `BK-${String(bookingId).padStart(4, '0')}`;
+    await conn.query('UPDATE bookings SET reference=? WHERE id=?', [reference, bookingId]);
+    for (const serviceId of serviceIds) {
+      await conn.query('INSERT IGNORE INTO booking_services (booking_id, service_id) VALUES (?,?)', [bookingId, Number(serviceId)]);
+    }
+    await conn.commit();
+  } catch (e) {
+    try {
+      await conn.rollback();
+    } catch (rollbackError) {
+      console.error('Failed to roll back staff booking transaction', rollbackError);
+    }
+    throw e;
+  } finally {
+    conn.release();
+  }
+
+  try {
+    const [admins] = await pool.query("SELECT u.id AS id FROM users u JOIN roles r ON r.id=u.role_id WHERE r.name IN ('Super Administrator','Administrator') AND u.is_active=1");
+    for (const admin of admins) {
+      await createNotification({
+        userId: admin.id, type: 'new_booking', title: 'New Staff Booking',
+        message: `${reference} was recorded by Sales / Contact Center via ${source}`,
+        relatedEntity: 'booking', relatedId: bookingId,
+      });
+    }
+    await logActivity(req.user.id, 'create', 'bookings', bookingId, `Staff booking ${reference} recorded via ${source}`);
+  } catch (e) {
+    console.error(`Staff booking ${reference} was saved, but its notification or activity log failed`, e);
+  }
+
+  created(res, { reference, booking_id: bookingId, status: 'Pending' }, 'Booking recorded successfully');
+});
+
 const track = asyncHandler(async (req, res) => {
   const { reference, phone } = req.body;
   if (!reference || !phone) throw new ApiError(400, 'Booking reference and phone are required');
@@ -176,4 +250,4 @@ const remove = asyncHandler(async (req, res) => {
   ok(res, null, 'Booking deleted');
 });
 
-module.exports = { submitPublic, track, list, getOne, updateStatus, remove };
+module.exports = { submitPublic, submitStaff, track, list, getOne, updateStatus, remove };

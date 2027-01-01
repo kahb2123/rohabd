@@ -36,8 +36,9 @@ export function AuthProvider({ children }) {
     setUser(userWithFlag);
     // fetch permissions
     const me = await api.get('/auth/me');
-    setPermissions(me.data.data.permissions || []);
-    return { ...u, must_change_password };
+    const userPermissions = me.data.data.permissions || [];
+    setPermissions(userPermissions);
+    return { ...u, must_change_password, permissions: userPermissions };
   };
 
   const logout = () => {

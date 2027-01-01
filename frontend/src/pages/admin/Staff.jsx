@@ -4,13 +4,17 @@ import { useToast } from '../../components/common/Toast';
 import Loading from '../../components/common/Loading';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
+import RoleCreatorModal from '../../components/admin/RoleCreatorModal';
+import { useAuth } from '../../context/AuthContext';
 
 export default function Staff() {
   const [rows, setRows] = useState([]);
   const [roles, setRoles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(null);
+  const [showRoleCreator, setShowRoleCreator] = useState(false);
   const { push } = useToast();
+  const { can } = useAuth();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -64,7 +68,15 @@ export default function Staff() {
             </div>
             {!editing.id && (
               <div className="form-row">
-                <div className="form-group"><label>Role</label><select className="form-control" value={editing.role_id || ''} onChange={(e) => setEditing({ ...editing, role_id: e.target.value })}><option value="">Select role</option>{roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
+                <div className="form-group staff-role-field">
+                  <div className="staff-role-label-row">
+                    <label>Role</label>
+                    {can('roles.manage') && <button type="button" className="btn btn-outline btn-sm staff-add-role-button" onClick={() => setShowRoleCreator(true)}>+ Add Role</button>}
+                  </div>
+                  <select className="form-control" value={editing.role_id || ''} onChange={(e) => setEditing({ ...editing, role_id: e.target.value })}>
+                    <option value="">Select role</option>{roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                  </select>
+                </div>
                 <div className="form-group"><label>Password</label><input className="form-control" type="password" value={editing.password || ''} onChange={(e) => setEditing({ ...editing, password: e.target.value })} /></div>
               </div>
             )}
@@ -73,6 +85,14 @@ export default function Staff() {
           </div>
         )}
       </Modal>
+      <RoleCreatorModal
+        open={showRoleCreator}
+        onClose={() => setShowRoleCreator(false)}
+        onCreated={(createdRole) => {
+          setRoles((current) => [...current, createdRole].sort((a, b) => a.name.localeCompare(b.name)));
+          setEditing((current) => current ? { ...current, role_id: createdRole.id } : current);
+        }}
+      />
     </div>
   );
 }

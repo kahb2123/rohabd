@@ -3,26 +3,34 @@ const mysql = require('mysql2/promise');
 const bcrypt = require('bcryptjs');
 
 async function main() {
+  const host = process.env.DB_HOST || '127.0.0.1';
+  const isLocal = host === '127.0.0.1' || host === 'localhost';
   const pool = mysql.createPool({
-    host: process.env.DB_HOST || '127.0.0.1',
-    port: process.env.DB_PORT || 3306,
+    host,
+    port: Number(process.env.DB_PORT) || 3306,
     user: process.env.DB_USER || 'root',
     password: process.env.DB_PASSWORD || '',
     database: process.env.DB_NAME || 'rohab_db',
     multipleStatements: true,
+    ...(isLocal ? {} : {
+      ssl: {
+        minVersion: 'TLSv1.2',
+        rejectUnauthorized: true,
+      },
+    }),
   });
 
-  const roles = ['Super Administrator', 'Administrator', 'Event Manager', 'Storekeeper', 'Staff Member', 'Accountant'];
+  const roles = ['Super Administrator', 'Administrator', 'Event Manager', 'Storekeeper', 'Staff Member', 'Accountant', 'Sales / Contact Center', 'Sales', 'Call Center'];
   for (const r of roles) {
     await pool.query('INSERT IGNORE INTO roles (name) VALUES (?)', [r]);
   }
 
   const perms = [
-    'bookings.manage', 'events.manage', 'services.manage', 'inventory.manage',
+    'bookings.manage', 'bookings.create', 'events.manage', 'services.manage', 'inventory.manage',
     'stock.manage', 'staff.manage', 'assignments.manage', 'tasks.manage',
     'progress.manage', 'progress.view', 'vehicles.manage', 'customers.manage',
     'payments.manage', 'expenses.manage', 'gallery.manage', 'reports.view',
-    'users.manage', 'settings.manage', 'reviews.manage', 'faqs.manage', 'bom.manage',
+    'users.manage', 'roles.manage', 'settings.manage', 'reviews.manage', 'faqs.manage', 'bom.manage',
   ];
   for (const p of perms) {
     await pool.query('INSERT IGNORE INTO permissions (name) VALUES (?)', [p]);
@@ -48,6 +56,15 @@ async function main() {
   for (const name of emPerms) {
     const [p] = await pool.query('SELECT id FROM permissions WHERE name=?', [name]);
     if (p[0]) await pool.query('INSERT IGNORE INTO role_permissions (role_id, permission_id) VALUES (?,?)', [emRole[0].id, p[0].id]);
+  }
+
+  // Sales / Contact Center can record incoming bookings, but cannot manage existing bookings.
+  const [bookingCreatePermission] = await pool.query("SELECT id FROM permissions WHERE name='bookings.create'");
+  const [salesRoles] = await pool.query("SELECT id FROM roles WHERE name IN ('Sales / Contact Center', 'Sales', 'Call Center')");
+  if (bookingCreatePermission[0]) {
+    for (const role of salesRoles) {
+      await pool.query('INSERT IGNORE INTO role_permissions (role_id, permission_id) VALUES (?,?)', [role.id, bookingCreatePermission[0].id]);
+    }
   }
 
   // Storekeeper

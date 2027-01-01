@@ -3,19 +3,27 @@ import api from '../../services/api';
 import { useToast } from '../../components/common/Toast';
 import Loading from '../../components/common/Loading';
 import Modal from '../../components/common/Modal';
+import RoleCreatorModal from '../../components/admin/RoleCreatorModal';
+import { useAuth } from '../../context/AuthContext';
 
 export default function Users() {
   const [rows, setRows] = useState([]);
   const [roles, setRoles] = useState([]);
   const [editing, setEditing] = useState(null);
+  const [showRoleCreator, setShowRoleCreator] = useState(false);
   const [tempPassword, setTempPassword] = useState(null); // { id, full_name, email } for temp password modal
   const [tempPasswordValue, setTempPasswordValue] = useState('');
   const [loading, setLoading] = useState(true);
   const { push } = useToast();
+  const { can } = useAuth();
 
   const load = useCallback(async () => {
     setLoading(true);
-    try { const [a, b] = await Promise.all([api.get('/users'), api.get('/users/roles')]); setRows(a.data.data); setRoles(b.data.data); }
+    try {
+      const [a, b] = await Promise.all([api.get('/users'), api.get('/users/roles')]);
+      setRows(a.data.data);
+      setRoles(b.data.data);
+    }
     catch { push('Failed', 'error'); }
     finally { setLoading(false); }
   }, [push]);
@@ -84,7 +92,15 @@ export default function Users() {
             <div className="form-group"><label>Full Name</label><input className="form-control" value={editing.full_name || ''} onChange={(e) => setEditing({ ...editing, full_name: e.target.value })} /></div>
             <div className="form-group"><label>Email</label><input className="form-control" value={editing.email || ''} onChange={(e) => setEditing({ ...editing, email: e.target.value })} /></div>
             {!editing.id && <div className="form-group"><label>Password</label><input className="form-control" type="password" value={editing.password || ''} onChange={(e) => setEditing({ ...editing, password: e.target.value })} /></div>}
-            <div className="form-group"><label>Role</label><select className="form-control" value={editing.role_id || ''} onChange={(e) => setEditing({ ...editing, role_id: e.target.value })}><option value="">Select</option>{roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
+            <div className="user-role-field">
+              <div className="form-group">
+                <label>Role</label>
+                <select className="form-control" value={editing.role_id || ''} onChange={(e) => setEditing({ ...editing, role_id: e.target.value })}>
+                  <option value="">Select</option>{roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                </select>
+              </div>
+              {can('roles.manage') && <button type="button" className="btn btn-outline btn-sm user-add-role-button" onClick={() => setShowRoleCreator(true)}>+ Add Role</button>}
+            </div>
             <div className="form-group"><label>Active</label><select className="form-control" value={editing.is_active} onChange={(e) => setEditing({ ...editing, is_active: Number(e.target.value) })}><option value={1}>Yes</option><option value={0}>No</option></select></div>
             {editing.id && (
               <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -96,6 +112,15 @@ export default function Users() {
           </div>
         )}
       </Modal>
+
+      <RoleCreatorModal
+        open={showRoleCreator}
+        onClose={() => setShowRoleCreator(false)}
+        onCreated={(createdRole) => {
+          setRoles((current) => [...current, createdRole].sort((a, b) => a.name.localeCompare(b.name)));
+          setEditing((current) => current ? { ...current, role_id: createdRole.id } : current);
+        }}
+      />
 
       {/* Set Temporary Password Modal */}
       <Modal open={!!tempPassword} onClose={() => { setTempPassword(null); setTempPasswordValue(''); }} title={`Set Temporary Password — ${tempPassword?.full_name}`}>
