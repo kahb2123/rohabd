@@ -12,6 +12,7 @@ router.get('/inventory', c.inventoryList);
 // BoM for one event (assigned staff or manager/admin)
 router.get('/events/:eventId', c.listByEvent);
 router.post('/events/:eventId/items', c.addItem);
+router.post('/events/:eventId/items/batch', c.addBatchItems);
 // Bulk add: all inventory items (or a list of item_ids) in one call
 router.post('/events/:eventId/items/bulk', c.addAllItems);
 // Update / delete a single BoM item

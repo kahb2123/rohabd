@@ -7,14 +7,18 @@ const { ok, created } = require('../utils/respond');
 const { logActivity, createNotification } = require('../services/audit');
 
 // Resolve or create customer to avoid duplicates by phone
-async function resolveCustomer({ full_name, phone, email, address, additional_contact, preferred_contact_method }) {
-  const [byPhone] = await pool.query('SELECT id FROM customers WHERE phone = ? ORDER BY id LIMIT 1', [phone]);
+async function resolveCustomer(conn, { full_name, phone, email, address, additional_contact, preferred_contact_method }) {
+  const [byPhone] = await conn.query('SELECT id FROM customers WHERE phone = ? ORDER BY id LIMIT 1', [phone]);
   if (byPhone[0]) {
-    await pool.query('UPDATE customers SET full_name=?, email=?, address=?, additional_contact=?, preferred_contact_method=? WHERE id=?',
-      [full_name, email || null, address || null, additional_contact || null, preferred_contact_method || 'phone', byPhone[0].id]);
+    await conn.query(
+      `UPDATE customers SET full_name=?, email=COALESCE(?, email), address=COALESCE(?, address),
+       additional_contact=COALESCE(?, additional_contact), preferred_contact_method=COALESCE(?, preferred_contact_method)
+       WHERE id=?`,
+      [full_name, email || null, address || null, additional_contact || null, preferred_contact_method || null, byPhone[0].id]
+    );
     return byPhone[0].id;
   }
-  const [r] = await pool.query(
+  const [r] = await conn.query(
     'INSERT INTO customers (full_name, phone, email, address, additional_contact, preferred_contact_method) VALUES (?,?,?,?,?,?)',
     [full_name, phone, email || null, address || null, additional_contact || null, preferred_contact_method || 'phone']
   );
@@ -25,10 +29,14 @@ const submitPublic = asyncHandler(async (req, res) => {
   const b = req.body;
   if (!b.full_name || !b.phone) throw new ApiError(400, 'Full name and phone are required');
   if (!b.event_type) throw new ApiError(400, 'Event type is required');
+  if (!b.event_date) throw new ApiError(400, 'Event date is required');
+  if (!b.event_venue && !b.venue_address) throw new ApiError(400, 'Event location is required');
   const conn = await pool.getConnection();
+  let bookingId;
+  let reference;
   try {
     await conn.beginTransaction();
-    const customerId = await resolveCustomer(b);
+    const customerId = await resolveCustomer(conn, b);
     const [ins] = await conn.query(
       `INSERT INTO bookings (reference, customer_id, event_type, event_date, event_start_time, event_end_time,
         event_venue, venue_address, expected_guests, event_description, special_requirements, decoration_style,
@@ -39,9 +47,9 @@ const submitPublic = asyncHandler(async (req, res) => {
         b.special_requirements || null, b.decoration_style || null, b.estimated_budget || null,
         b.preferred_package_id || null, b.additional_notes || null, b.internal_notes || null]
     );
-    const bookingId = ins.insertId;
+    bookingId = ins.insertId;
     // Generate simple sequential reference: BK-0001, BK-0002, etc.
-    const reference = `BK-${String(bookingId).padStart(4, '0')}`;
+    reference = `BK-${String(bookingId).padStart(4, '0')}`;
     await conn.query('UPDATE bookings SET reference=? WHERE id=?', [reference, bookingId]);
     let serviceIds = b.service_ids;
     if (typeof serviceIds === 'string') {
@@ -58,27 +66,38 @@ const submitPublic = asyncHandler(async (req, res) => {
       await conn.query('UPDATE bookings SET reference_image_path=? WHERE id=?', [rel, bookingId]);
     }
     await conn.commit();
+  } catch (e) {
+    try {
+      await conn.rollback();
+    } catch (rollbackError) {
+      console.error('Failed to roll back public booking transaction', rollbackError);
+    }
+    throw e;
+  } finally {
+    conn.release();
+  }
 
+  try {
     const [admins] = await pool.query("SELECT u.id AS id FROM users u JOIN roles r ON r.id=u.role_id WHERE r.name IN ('Super Administrator','Administrator') AND u.is_active=1");
     for (const a of admins) {
       await createNotification({ userId: a.id, type: 'new_booking', title: 'New Booking', message: `New booking ${reference} submitted`, relatedEntity: 'booking', relatedId: bookingId });
     }
     await logActivity(null, 'create', 'bookings', bookingId, `Public booking ${reference} submitted`);
-
-    created(res, { reference, booking_id: bookingId }, 'Booking submitted successfully');
   } catch (e) {
-    await conn.rollback();
-    throw e;
-  } finally {
-    conn.release();
+    console.error(`Booking ${reference} was saved, but its notification or activity log failed`, e);
   }
+
+  created(res, { reference, booking_id: bookingId }, 'Booking submitted successfully');
 });
 
 const track = asyncHandler(async (req, res) => {
   const { reference, phone } = req.body;
   if (!reference || !phone) throw new ApiError(400, 'Booking reference and phone are required');
   const [rows] = await pool.query(
-    `SELECT b.*, c.full_name, c.phone AS customer_phone FROM bookings b
+    `SELECT b.id, b.reference, b.event_type, b.event_date, b.event_start_time, b.event_end_time,
+       b.event_venue, b.venue_address, b.expected_guests, b.event_description, b.special_requirements,
+       b.decoration_style, b.estimated_budget, b.status, b.created_at,
+       c.full_name, c.phone AS customer_phone FROM bookings b
      JOIN customers c ON c.id=b.customer_id WHERE b.reference=? AND c.phone=?`,
     [reference, phone]
   );
@@ -93,7 +112,7 @@ const track = asyncHandler(async (req, res) => {
 
 const list = asyncHandler(async (req, res) => {
   const { page, limit, offset } = parsePagination(req.query);
-  const where = [];
+  const where = ['NOT EXISTS (SELECT 1 FROM events linked_event WHERE linked_event.booking_id=b.id)'];
   const params = [];
   if (req.query.status) { where.push('b.status = ?'); params.push(req.query.status); }
   if (req.query.search) {
@@ -104,7 +123,10 @@ const list = asyncHandler(async (req, res) => {
   const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
   const [rows] = await pool.query(
     `SELECT b.*, c.full_name, c.phone AS customer_phone,
-       (SELECT GROUP_CONCAT(s.name SEPARATOR ', ') FROM booking_services bs JOIN services s ON s.id=bs.service_id WHERE bs.booking_id=b.id) AS services
+       (SELECT GROUP_CONCAT(s.name SEPARATOR ', ') FROM booking_services bs JOIN services s ON s.id=bs.service_id WHERE bs.booking_id=b.id) AS services,
+       (SELECT COUNT(*) FROM quotations q WHERE q.booking_id=b.id) AS quotation_count,
+       (SELECT id FROM quotations q WHERE q.booking_id=b.id ORDER BY id DESC LIMIT 1) AS latest_quotation_id,
+       (SELECT COUNT(*) FROM events e WHERE e.booking_id=b.id) AS event_count
      FROM bookings b JOIN customers c ON c.id=b.customer_id
      ${whereSql} ORDER BY b.created_at DESC LIMIT ? OFFSET ?`,
     [...params, limit, offset]
@@ -127,15 +149,23 @@ const getOne = asyncHandler(async (req, res) => {
   rows[0].services = services;
   const [quotes] = await pool.query('SELECT * FROM quotations WHERE booking_id=? ORDER BY id DESC', [req.params.id]);
   rows[0].quotations = quotes;
+  const [events] = await pool.query('SELECT id, event_code, event_name, status FROM events WHERE booking_id=? ORDER BY id DESC', [req.params.id]);
+  rows[0].events = events;
   ok(res, rows[0]);
 });
 
 const updateStatus = asyncHandler(async (req, res) => {
   const { status, internal_notes } = req.body;
-  const allowed = ['Pending', 'Under Review', 'Quotation Sent', 'Awaiting Customer Confirmation', 'Confirmed', 'In Preparation', 'In Progress', 'Completed', 'Cancelled', 'Rejected'];
-  if (status && !allowed.includes(status)) throw new ApiError(400, 'Invalid status');
-  await pool.query('UPDATE bookings SET status=?, internal_notes=? WHERE id=?',
-    [status || undefined, internal_notes !== undefined ? internal_notes : undefined, req.params.id]);
+  const allowed = ['Pending', 'Under Review', 'Quotation Sent', 'Awaiting Customer Confirmation', 'Confirmed', 'Cancelled', 'Rejected'];
+  if (!status) throw new ApiError(400, 'Status is required');
+  if (!allowed.includes(status)) throw new ApiError(400, 'Invalid status');
+  const [linkedEvents] = await pool.query('SELECT id FROM events WHERE booking_id=? LIMIT 1', [req.params.id]);
+  if (linkedEvents.length) throw new ApiError(409, 'Update this booking through its linked event');
+  if (internal_notes !== undefined) {
+    await pool.query('UPDATE bookings SET status=?, internal_notes=? WHERE id=?', [status, internal_notes, req.params.id]);
+  } else {
+    await pool.query('UPDATE bookings SET status=? WHERE id=?', [status, req.params.id]);
+  }
   await logActivity(req.user.id, 'update', 'bookings', req.params.id, `Booking status set to ${status}`);
   ok(res, null, 'Booking updated');
 });

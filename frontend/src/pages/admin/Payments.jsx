@@ -3,6 +3,7 @@ import api from '../../services/api';
 import { useToast } from '../../components/common/Toast';
 import Loading from '../../components/common/Loading';
 import Modal from '../../components/common/Modal';
+import { writeFinancialPrintDocument, writeQuotationPrintDocument } from '../../utils/quotationPdf';
 
 export default function Payments() {
   const [rows, setRows] = useState([]);
@@ -35,21 +36,68 @@ export default function Payments() {
   };
 
   const print = async (kind, data) => {
-    let payload = data;
-    if (kind === 'quotation' && data.id && !data.items) {
-      try { const r = await api.get(`/quotations/${data.id}`); payload = r.data.data; }
-      catch { /* fall back to summary */ }
+    if (kind === 'quotation' || kind === 'invoice') {
+      const w = window.open('', '_blank');
+      if (!w) {
+        push('Allow pop-ups for this site to print or save the document as PDF.', 'error');
+        return;
+      }
+      w.document.write('<p style="font:16px Arial;padding:24px">Preparing document...</p>');
+      try {
+        if (kind === 'quotation') {
+          const payload = data.id && !data.items ? (await api.get(`/quotations/${data.id}`)).data.data : data;
+          writeQuotationPrintDocument(w, payload);
+        } else {
+          let quotation = null;
+          if (data.quotation_id) quotation = (await api.get(`/quotations/${data.quotation_id}`)).data.data;
+          const customer = !quotation && data.customer_id
+            ? (await api.get(`/customers/${data.customer_id}`)).data.data
+            : {};
+          const payload = quotation
+            ? {
+              ...quotation,
+              invoice_id: data.id,
+              invoice_number: data.invoice_number,
+              issue_date: data.issue_date,
+              due_date: data.due_date,
+              status: data.status,
+              notes: data.notes || quotation.notes,
+            }
+            : {
+              ...data,
+              ...customer,
+              items: [{
+                service_name: 'Invoice Amount',
+                description: data.notes || '',
+                quantity: 1,
+                unit_price: Number(data.amount) || 0,
+                line_total: Number(data.amount) || 0,
+              }],
+              total_amount: Number(data.amount) || 0,
+              discount: 0,
+              additional_costs: 0,
+              deposit_required: 0,
+            };
+          writeFinancialPrintDocument(w, payload, 'Invoice');
+        }
+      } catch (e) {
+        w.close();
+        push(e.response?.data?.message || `Failed to prepare ${kind} PDF.`, 'error');
+      }
+      return;
     }
+    let payload = data;
     const w = window.open('', '_blank');
+    if (!w) {
+      push('Allow pop-ups for this site to print.', 'error');
+      return;
+    }
     const logo = '/assets/Logo.png';
-    const rowsHtml = kind === 'quotation'
-      ? (payload.items || []).map((i) => `<tr><td>${i.service_name || ''}</td><td>${i.quantity}</td><td>${i.unit_price}</td><td>${i.line_total}</td></tr>`).join('')
-      : `<tr><td>${payload.amount} ETB</td><td>${payload.payment_method || ''}</td><td>${payload.payment_date || ''}</td></tr>`;
+    const rowsHtml = `<tr><td>${payload.amount} ETB</td><td>${payload.payment_method || ''}</td><td>${payload.payment_date || ''}</td></tr>`;
     w.document.write(`<html><head><title>${kind}</title><style>body{font-family:Arial;padding:30px;color:#242124}h1{color:#641E35}table{width:100%;border-collapse:collapse;margin-top:20px}td,th{border:1px solid #ddd;padding:8px;text-align:left}.total{text-align:right;font-weight:bold;margin-top:16px}</style></head><body>
-      <img src="${logo}" style="height:60px"/><h1>${kind === 'quotation' ? 'Quotation ' + payload.reference : 'Receipt ' + (payload.invoice_number || payload.id)}</h1>
+      <img src="${logo}" style="height:60px"/><h1>Receipt ${payload.invoice_number || payload.id}</h1>
       <p>Customer: ${payload.customer_name || ''}</p>
       <table><thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Total</th></tr></thead><tbody>${rowsHtml}</tbody></table>
-      ${kind === 'quotation' ? `<div class="total">Total: ${payload.total_amount} ETB</div>` : ''}
       <p style="margin-top:40px;color:#888">Rohab Decor & Event · Addis Ababa, Ethiopia</p>
       </body></html>`);
     w.document.close();
@@ -95,7 +143,7 @@ export default function Payments() {
           <table className="data-table">
             <thead><tr><th>Invoice</th><th>Customer</th><th>Amount</th><th>Status</th><th></th></tr></thead>
             <tbody>
-              {invoices.map((i) => <tr key={i.id}><td>{i.invoice_number}</td><td>{i.customer_name}</td><td>{i.amount} ETB</td><td>{i.status}</td><td><button className="btn btn-outline btn-sm" onClick={() => print('invoice', i)}>Print</button></td></tr>)}
+              {invoices.map((i) => <tr key={i.id}><td>{i.invoice_number}</td><td>{i.customer_name}</td><td>{i.amount} ETB</td><td>{i.status}</td><td><button className="btn btn-outline btn-sm" onClick={() => print('invoice', i)}>Print / PDF</button></td></tr>)}
               {!invoices.length && <tr><td colSpan="5" style={{ textAlign: 'center' }}>No invoices</td></tr>}
             </tbody>
           </table>

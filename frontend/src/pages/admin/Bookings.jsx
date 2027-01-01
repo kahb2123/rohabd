@@ -1,16 +1,21 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import api from '../../services/api';
 import { useToast } from '../../components/common/Toast';
 import Loading from '../../components/common/Loading';
 import StatusBadge from '../../components/common/StatusBadge';
 import Modal from '../../components/common/Modal';
+import { writeQuotationPrintDocument } from '../../utils/quotationPdf';
 
 const STATUSES = ['Pending', 'Under Review', 'Quotation Sent', 'Awaiting Customer Confirmation', 'Confirmed', 'In Preparation', 'In Progress', 'Completed', 'Cancelled', 'Rejected'];
+const BOOKING_ADMIN_STATUSES = ['Pending', 'Under Review', 'Quotation Sent', 'Awaiting Customer Confirmation', 'Confirmed', 'Cancelled', 'Rejected'];
+const newQuotationItem = () => ({ service_name: '', description: '', quantity: '', unit_price: '' });
+const formatMoney = (value) => new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 
 // Status -> Actions mapping
-const getActionsForStatus = (status, hasQuotation) => {
-  const base = ['View Details'];
+const getActionsForStatus = (status, hasQuotation, hasEvent = false) => {
+  const base = ['View Details', ...(hasQuotation ? ['Print / Save PDF'] : [])];
   switch (status) {
     case 'Pending':
     case 'Under Review':
@@ -28,7 +33,7 @@ const getActionsForStatus = (status, hasQuotation) => {
       return [...base, 'View Event Summary'];
     case 'Cancelled':
     case 'Rejected':
-      return [...base, 'Restore Booking'];
+      return [...base, hasEvent ? 'View Event Summary' : 'Restore Booking'];
     default:
       return base;
   }
@@ -138,6 +143,7 @@ function ActionDropdown({ booking, actions, position, onClose, onAction, isLoadi
 }
 
 export default function Bookings() {
+  const navigate = useNavigate();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -230,6 +236,22 @@ export default function Bookings() {
     }
   };
 
+  const printQuotationPdf = async (quotationId) => {
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+      push('Allow pop-ups for this site to print or save the quotation as PDF.', 'error');
+      return;
+    }
+    printWindow.document.write('<p style="font:16px Arial;padding:24px">Preparing quotation...</p>');
+    try {
+      const response = await api.get(`/quotations/${quotationId}`);
+      writeQuotationPrintDocument(printWindow, response.data.data);
+    } catch (e) {
+      printWindow.close();
+      push(e.response?.data?.message || 'Failed to prepare quotation PDF.', 'error');
+    }
+  };
+
   const restoreBooking = (b) => {
     if (window.confirm(`Restore booking ${b.reference} to Pending?`)) {
       changeStatus(b.id, 'Pending');
@@ -249,8 +271,8 @@ export default function Bookings() {
   const sendQuotation = (b) => {
     setQuoteForm({
       booking_id: b.id, discount: 0, additional_costs: 0, deposit_required: 0,
-      payment_terms: '', expiry_date: '', notes: '',
-      items: [{ service_name: '', description: '', quantity: 1, unit_price: 0 }],
+      payment_terms: '', expiry_date: '', notes: '', status: 'Draft',
+      items: [newQuotationItem()],
     });
   };
 
@@ -260,6 +282,7 @@ export default function Bookings() {
     setQuoteForm({
       id: q.id,
       booking_id: q.booking_id,
+      status: q.status,
       discount: q.discount,
       additional_costs: q.additional_costs,
       deposit_required: q.deposit_required,
@@ -271,11 +294,58 @@ export default function Bookings() {
         description: it.description,
         quantity: it.quantity,
         unit_price: it.unit_price,
-      })) || [{ service_name: '', description: '', quantity: 1, unit_price: 0 }],
+      })) || [newQuotationItem()],
     });
   };
 
+  const updateQuoteItem = (index, field, value) => {
+    setQuoteForm((current) => ({
+      ...current,
+      items: current.items.map((item, itemIndex) => itemIndex === index ? { ...item, [field]: value } : item),
+    }));
+  };
+
   const submitQuote = async () => {
+    if (!quoteForm.items.length) {
+      push('Add at least one quotation item.', 'error');
+      return;
+    }
+    let subtotal = 0;
+    for (let index = 0; index < quoteForm.items.length; index += 1) {
+      const item = quoteForm.items[index];
+      const quantity = Number(item.quantity);
+      const unitPrice = Number(item.unit_price);
+      if (!item.service_name.trim()) {
+        push(`Enter a service for item ${index + 1}.`, 'error');
+        return;
+      }
+      if (item.quantity === '' || !Number.isFinite(quantity) || quantity <= 0) {
+        push(`Enter a quantity greater than zero for item ${index + 1}.`, 'error');
+        return;
+      }
+      if (item.unit_price === '' || !Number.isFinite(unitPrice) || unitPrice < 0) {
+        push(`Enter a valid unit price for item ${index + 1}.`, 'error');
+        return;
+      }
+      subtotal += quantity * unitPrice;
+    }
+    const discount = Number(quoteForm.discount) || 0;
+    const additionalCosts = Number(quoteForm.additional_costs) || 0;
+    const deposit = Number(quoteForm.deposit_required) || 0;
+    const total = Math.max(0, subtotal - discount + additionalCosts);
+    if (![subtotal, discount, additionalCosts, deposit, total].every(Number.isFinite) ||
+      discount < 0 || additionalCosts < 0 || deposit < 0) {
+      push('Enter valid non-negative values for discount, additional costs, and deposit.', 'error');
+      return;
+    }
+    if (discount > subtotal) {
+      push('Discount cannot exceed the item subtotal.', 'error');
+      return;
+    }
+    if (deposit > total) {
+      push('Deposit required cannot exceed the quotation total.', 'error');
+      return;
+    }
     setLoadingAction(quoteForm.booking_id);
     try {
       if (quoteForm.id) {
@@ -295,7 +365,7 @@ export default function Bookings() {
     const r = await api.get(`/bookings/${bookingId}`);
     const booking = r.data.data;
     if (booking.events?.length) {
-      window.location.href = `/admin/events/${booking.events[0].id}`;
+      navigate(`/admin/events/${booking.events[0].id}`);
     } else {
       push('No event found for this booking', 'error');
     }
@@ -305,7 +375,7 @@ export default function Bookings() {
     const r = await api.get(`/bookings/${bookingId}`);
     const booking = r.data.data;
     if (booking.events?.length) {
-      window.location.href = `/admin/progress?event=${booking.events[0].id}`;
+      navigate(`/admin/progress?event=${booking.events[0].id}`);
     } else {
       push('No event found for this booking', 'error');
     }
@@ -315,7 +385,7 @@ export default function Bookings() {
     const r = await api.get(`/bookings/${bookingId}`);
     const booking = r.data.data;
     if (booking.events?.length) {
-      window.location.href = `/admin/events/${booking.events[0].id}`;
+      navigate(`/admin/events/${booking.events[0].id}`);
     } else {
       openDetail(bookingId);
     }
@@ -326,7 +396,10 @@ export default function Bookings() {
       case 'View Details': openDetail(booking.id); break;
       case 'Create Quotation': sendQuotation(booking); break;
       case 'Edit Quotation':
-        if (booking.quotations?.length) editQuotation(booking.quotations[0].id);
+        if (booking.latest_quotation_id) editQuotation(booking.latest_quotation_id);
+        break;
+      case 'Print / Save PDF':
+        if (booking.latest_quotation_id) printQuotationPdf(booking.latest_quotation_id);
         break;
       case 'Confirm Booking': confirmBooking(booking); break;
       case 'Convert to Event': convertToEvent(booking.id); break;
@@ -342,7 +415,7 @@ export default function Bookings() {
 
   // Find the currently open booking for dropdown
   const openBooking = rows.find(b => b.id === openBookingId);
-  const openBookingActions = openBooking ? getActionsForStatus(openBooking.status, openBooking.quotations?.length > 0) : [];
+  const openBookingActions = openBooking ? getActionsForStatus(openBooking.status, Number(openBooking.quotation_count || 0) > 0, Number(openBooking.event_count || 0) > 0) : [];
   const isOpenBookingLoading = loadingAction === openBookingId;
 
   return (
@@ -362,7 +435,7 @@ export default function Bookings() {
           <thead><tr><th>Reference</th><th>Customer</th><th>Phone</th><th>Type</th><th>Date</th><th>Services</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>
             {rows.map((b) => {
-              const actions = getActionsForStatus(b.status, b.quotations?.length > 0);
+              const actions = getActionsForStatus(b.status, Number(b.quotation_count || 0) > 0, Number(b.event_count || 0) > 0);
               const isLoading = loadingAction === b.id;
               const isOpen = openBookingId === b.id;
               return (
@@ -410,8 +483,8 @@ export default function Bookings() {
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 14 }}>
               <StatusBadge status={detail.status} className={getStatusClass(detail.status)} />
-              <select className="form-control" style={{ maxWidth: 240 }} value={detail.status} onChange={(e) => changeStatus(detail.id, e.target.value)}>
-                {STATUSES.map((s) => <option key={s}>{s}</option>)}
+              <select className="form-control" style={{ maxWidth: 240 }} value={detail.status} disabled={detail.events?.length > 0} onChange={(e) => changeStatus(detail.id, e.target.value)}>
+                {Array.from(new Set([...BOOKING_ADMIN_STATUSES, detail.status])).map((s) => <option key={s}>{s}</option>)}
               </select>
             </div>
             <div style={{ lineHeight: 1.9 }}>
@@ -442,18 +515,24 @@ export default function Bookings() {
           <div>
             {quoteForm.items.map((it, idx) => (
               <div key={idx} className="grid grid-4" style={{ marginBottom: 10 }}>
-                <input className="form-control" placeholder="Service" value={it.service_name} onChange={(e) => { const items = [...quoteForm.items]; items[idx].service_name = e.target.value; setQuoteForm({ ...quoteForm, items }); }} />
-                <input className="form-control" placeholder="Description" value={it.description} onChange={(e) => { const items = [...quoteForm.items]; items[idx].description = e.target.value; setQuoteForm({ ...quoteForm, items }); }} />
-                <input className="form-control" type="number" placeholder="Qty" value={it.quantity} onChange={(e) => { const items = [...quoteForm.items]; items[idx].quantity = e.target.value; setQuoteForm({ ...quoteForm, items }); }} />
-                <input className="form-control" type="number" placeholder="Unit Price" value={it.unit_price} onChange={(e) => { const items = [...quoteForm.items]; items[idx].unit_price = e.target.value; setQuoteForm({ ...quoteForm, items }); }} />
+                <input className="form-control" placeholder="Service" aria-label={`Item ${idx + 1} service`} value={it.service_name} onChange={(e) => updateQuoteItem(idx, 'service_name', e.target.value)} />
+                <input className="form-control" placeholder="Description" aria-label={`Item ${idx + 1} description`} value={it.description} onChange={(e) => updateQuoteItem(idx, 'description', e.target.value)} />
+                <input className="form-control" type="number" min="0.01" step="0.01" placeholder="Enter quantity" aria-label={`Item ${idx + 1} quantity`} value={it.quantity} onChange={(e) => updateQuoteItem(idx, 'quantity', e.target.value)} />
+                <input className="form-control" type="number" min="0" step="0.01" placeholder="Enter unit price (ETB)" aria-label={`Item ${idx + 1} unit price`} value={it.unit_price} onChange={(e) => updateQuoteItem(idx, 'unit_price', e.target.value)} />
               </div>
             ))}
-            <button className="btn btn-outline btn-sm" onClick={() => setQuoteForm({ ...quoteForm, items: [...quoteForm.items, { service_name: '', description: '', quantity: 1, unit_price: 0 }] })}>+ Add Item</button>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => setQuoteForm({ ...quoteForm, items: [...quoteForm.items, newQuotationItem()] })}>+ Add Item</button>
             <div className="form-row" style={{ marginTop: 14 }}>
-              <div className="form-group"><label>Discount</label><input className="form-control" type="number" value={quoteForm.discount} onChange={(e) => setQuoteForm({ ...quoteForm, discount: e.target.value })} /></div>
-              <div className="form-group"><label>Additional Costs</label><input className="form-control" type="number" value={quoteForm.additional_costs} onChange={(e) => setQuoteForm({ ...quoteForm, additional_costs: e.target.value })} /></div>
-              <div className="form-group"><label>Deposit Required</label><input className="form-control" type="number" value={quoteForm.deposit_required} onChange={(e) => setQuoteForm({ ...quoteForm, deposit_required: e.target.value })} /></div>
+              <div className="form-group"><label>Discount (ETB)</label><input className="form-control" type="number" min="0" step="0.01" value={quoteForm.discount} onChange={(e) => setQuoteForm({ ...quoteForm, discount: e.target.value })} /></div>
+              <div className="form-group"><label>Additional Costs (ETB)</label><input className="form-control" type="number" min="0" step="0.01" value={quoteForm.additional_costs} onChange={(e) => setQuoteForm({ ...quoteForm, additional_costs: e.target.value })} /></div>
+              <div className="form-group"><label>Deposit Required (ETB)</label><input className="form-control" type="number" min="0" step="0.01" value={quoteForm.deposit_required} onChange={(e) => setQuoteForm({ ...quoteForm, deposit_required: e.target.value })} /></div>
               <div className="form-group"><label>Expiry Date</label><input className="form-control" type="date" value={quoteForm.expiry_date} onChange={(e) => setQuoteForm({ ...quoteForm, expiry_date: e.target.value })} /></div>
+            </div>
+            <div className="card" style={{ padding: 14, marginBottom: 14, background: 'var(--beige,#F1E7DA)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Subtotal</span><strong>{formatMoney(quoteForm.items.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unit_price) || 0), 0))} ETB</strong></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Discount</span><span>− {formatMoney(Number(quoteForm.discount) || 0)} ETB</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Additional costs</span><span>+ {formatMoney(Number(quoteForm.additional_costs) || 0)} ETB</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)', color: 'var(--burgundy)' }}><strong>Total</strong><strong>{formatMoney(Math.max(0, quoteForm.items.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unit_price) || 0), 0) - (Number(quoteForm.discount) || 0) + (Number(quoteForm.additional_costs) || 0)))} ETB</strong></div>
             </div>
             <div className="form-group"><label>Payment Terms</label><input className="form-control" value={quoteForm.payment_terms} onChange={(e) => setQuoteForm({ ...quoteForm, payment_terms: e.target.value })} /></div>
             <div className="form-group"><label>Notes</label><textarea className="form-control" value={quoteForm.notes} onChange={(e) => setQuoteForm({ ...quoteForm, notes: e.target.value })} /></div>

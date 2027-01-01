@@ -89,6 +89,7 @@ function AppRouter() {
             <Route index element={<DashboardOverview />} />
             <Route path="bookings" element={<Bookings />} />
             <Route path="events" element={<Events />} />
+            <Route path="events/:id" element={<Events />} />
             <Route path="services" element={<ServicesAdmin />} />
             <Route path="inventory" element={<Inventory />} />
             <Route path="stock" element={<Stock />} />

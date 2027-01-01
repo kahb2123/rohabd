@@ -101,7 +101,7 @@ const addLeave = asyncHandler(async (req, res) => {
 const availabilityOverview = asyncHandler(async (req, res) => {
   const [rows] = await pool.query(
     `SELECT s.id, s.full_name, s.position,
-       (SELECT COUNT(*) FROM staff_assignments sa WHERE sa.staff_id=s.id AND sa.status='Assigned'
+       (SELECT COUNT(*) FROM staff_assignments sa WHERE sa.staff_id=s.id AND sa.status='Assigned' AND sa.response_status <> 'Rejected'
           AND sa.start_datetime <= NOW() AND sa.end_datetime >= NOW()) AS active_assignments,
        (SELECT COUNT(*) FROM staff_availability av WHERE av.staff_id=s.id AND NOW() BETWEEN av.start_date AND av.end_date) AS on_leave
      FROM staff s WHERE s.employment_status='Active'`

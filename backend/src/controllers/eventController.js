@@ -14,7 +14,7 @@ const list = asyncHandler(async (req, res) => {
   const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
   const [rows] = await pool.query(
     `SELECT e.*, c.full_name AS customer_name, c.phone AS customer_phone,
-       (SELECT COUNT(*) FROM staff_assignments sa WHERE sa.event_id=e.id) AS staff_count
+       (SELECT COUNT(*) FROM staff_assignments sa WHERE sa.event_id=e.id AND sa.response_status <> 'Rejected') AS staff_count
      FROM events e JOIN customers c ON c.id=e.customer_id
      ${whereSql} ORDER BY e.event_date ASC`,
     params
@@ -70,24 +70,61 @@ const create = asyncHandler(async (req, res) => {
 
 const update = asyncHandler(async (req, res) => {
   const b = req.body;
-  const [cur] = await pool.query('SELECT status, event_name FROM events WHERE id=?', [req.params.id]);
-  if (!cur[0]) throw new ApiError(404, 'Event not found');
-  const prevStatus = cur[0].status;
-  // event_date may round-trip as an ISO timestamp from the client; keep YYYY-MM-DD for the DATE column
-  const eventDate = b.event_date ? String(b.event_date).slice(0, 10) : b.event_date;
-  await pool.query(
-    `UPDATE events SET event_name=?, event_type=?, event_date=?, start_time=?, end_time=?, venue=?, location=?, event_budget=?, status=?, internal_notes=? WHERE id=?`,
-    [b.event_name, b.event_type || null, eventDate, b.start_time || null, b.end_time || null, b.venue || null, b.location || null, b.event_budget || 0, b.status || 'Planned', b.internal_notes || null, req.params.id]
-  );
-  await logActivity(req.user.id, 'update', 'events', req.params.id, 'Updated event');
+  const allowedStatuses = ['Planned', 'Confirmed', 'In Preparation', 'In Progress', 'Completed', 'Cancelled'];
+  if (b.status && !allowedStatuses.includes(b.status)) throw new ApiError(400, 'Invalid event status');
+  let status;
+  let returned = 0;
 
-  // Event completed: return reserved BoM materials to available stock (once only)
-  if (b.status === 'Completed' && prevStatus !== 'Completed') {
-    const returned = await returnMaterialsForEvent(req.params.id, req.user.id);
-    if (returned > 0) {
-      await logActivity(req.user.id, 'return', 'events', req.params.id, `Event completed — ${returned} BoM material(s) returned to available stock`);
-      return ok(res, { bom_returned_items: returned }, 'Event updated — BoM materials returned to store');
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [locked] = await conn.query('SELECT * FROM events WHERE id=? FOR UPDATE', [req.params.id]);
+    if (!locked[0]) throw new ApiError(404, 'Event not found');
+    const current = locked[0];
+    const prevStatus = current.status;
+    status = b.status || prevStatus;
+    if (['Completed', 'Cancelled'].includes(prevStatus) && status !== prevStatus) {
+      throw new ApiError(409, 'Completed or cancelled events cannot be reopened');
     }
+
+    if (['Completed', 'Cancelled'].includes(status) && status !== prevStatus) {
+      returned = await returnMaterialsForEvent(req.params.id, req.user.id, conn);
+    }
+
+    // event_date may round-trip as an ISO timestamp from the client; keep YYYY-MM-DD for the DATE column
+    const eventDate = b.event_date ? String(b.event_date).slice(0, 10) : current.event_date;
+    await conn.query(
+      `UPDATE events SET event_name=?, event_type=?, event_date=?, start_time=?, end_time=?, venue=?, location=?, event_budget=?, status=?, internal_notes=? WHERE id=?`,
+      [b.event_name, b.event_type || null, eventDate, b.start_time || null, b.end_time || null, b.venue || null, b.location || null, b.event_budget || 0, status, b.internal_notes || null, req.params.id]
+    );
+    if (current.booking_id && ['In Progress', 'Completed', 'Cancelled'].includes(status)) {
+      await conn.query('UPDATE bookings SET status=? WHERE id=?', [status, current.booking_id]);
+    }
+    await conn.commit();
+  } catch (e) {
+    try {
+      await conn.rollback();
+    } catch (rollbackError) {
+      console.error(`Failed to roll back event ${req.params.id} update`, rollbackError);
+    }
+    throw e;
+  } finally {
+    conn.release();
+  }
+  try {
+    await logActivity(req.user.id, 'update', 'events', req.params.id, 'Updated event');
+  } catch (e) {
+    console.error(`Event ${req.params.id} was updated, but its activity log failed`, e);
+  }
+
+  if (returned > 0) {
+    const outcome = status === 'Cancelled' ? 'Event cancelled' : 'Event completed';
+    try {
+      await logActivity(req.user.id, 'return', 'events', req.params.id, `${outcome} — ${returned} BoM material(s) returned to available stock`);
+    } catch (e) {
+      console.error(`Materials for event ${req.params.id} were returned, but the activity log failed`, e);
+    }
+    return ok(res, { bom_returned_items: returned }, `Event updated — BoM materials returned to store`);
   }
   ok(res, null, 'Event updated');
 });
@@ -101,20 +138,51 @@ const remove = asyncHandler(async (req, res) => {
 // Convert a confirmed booking into an event
 const convertFromBooking = asyncHandler(async (req, res) => {
   const bookingId = req.params.bookingId;
-  const [b] = await pool.query('SELECT * FROM bookings WHERE id=?', [bookingId]);
-  if (!b[0]) throw new ApiError(404, 'Booking not found');
-  if (b[0].status !== 'Confirmed') throw new ApiError(400, 'Only confirmed bookings can be converted');
-  const [existing] = await pool.query('SELECT id FROM events WHERE booking_id=?', [bookingId]);
-  if (existing[0]) throw new ApiError(409, 'An event already exists for this booking');
+  const conn = await pool.getConnection();
   const code = generateReference('EV');
-  const [r] = await pool.query(
-    `INSERT INTO events (event_code, booking_id, customer_id, event_name, event_type, event_date, start_time, end_time, venue, location, status)
-     VALUES (?,?,?,?,?,?,?,?,?,?, 'Planned')`,
-    [code, bookingId, b[0].customer_id, `${b[0].event_type || 'Event'} - ${b[0].reference}`, b[0].event_type, b[0].event_date, b[0].event_start_time, b[0].event_end_time, b[0].event_venue, b[0].venue_address]
-  );
-  await pool.query("UPDATE bookings SET status='In Preparation' WHERE id=?", [bookingId]);
-  await logActivity(req.user.id, 'convert', 'events', r.insertId, `Converted booking ${b[0].reference} to event`);
-  created(res, { id: r.insertId, event_code: code });
+  let eventId;
+  try {
+    await conn.beginTransaction();
+    const [b] = await conn.query('SELECT * FROM bookings WHERE id=? FOR UPDATE', [bookingId]);
+    if (!b[0]) throw new ApiError(404, 'Booking not found');
+    if (b[0].status !== 'Confirmed') throw new ApiError(400, 'Only confirmed bookings can be converted');
+    if (!b[0].event_date) throw new ApiError(400, 'Add an event date to the booking before converting it');
+    const [existing] = await conn.query('SELECT id FROM events WHERE booking_id=?', [bookingId]);
+    if (existing[0]) throw new ApiError(409, 'An event already exists for this booking');
+    const [r] = await conn.query(
+      `INSERT INTO events (event_code, booking_id, customer_id, event_name, event_type, event_date, start_time, end_time, venue, location, status)
+       VALUES (?,?,?,?,?,?,?,?,?,?, 'Planned')`,
+      [code, bookingId, b[0].customer_id, `${b[0].event_type || 'Event'} - ${b[0].reference}`, b[0].event_type, b[0].event_date, b[0].event_start_time, b[0].event_end_time, b[0].event_venue, b[0].venue_address]
+    );
+    eventId = r.insertId;
+    const [bookingServices] = await conn.query(
+      'SELECT service_id FROM booking_services WHERE booking_id=?',
+      [bookingId]
+    );
+    for (const service of bookingServices) {
+      await conn.query(
+        'INSERT IGNORE INTO event_services (event_id, service_id) VALUES (?,?)',
+        [eventId, service.service_id]
+      );
+    }
+    await conn.query("UPDATE bookings SET status='In Preparation' WHERE id=?", [bookingId]);
+    await conn.commit();
+  } catch (e) {
+    try {
+      await conn.rollback();
+    } catch (rollbackError) {
+      console.error(`Failed to roll back conversion for booking ${bookingId}`, rollbackError);
+    }
+    throw e;
+  } finally {
+    conn.release();
+  }
+  try {
+    await logActivity(req.user.id, 'convert', 'events', eventId, `Converted booking ${bookingId} to event`);
+  } catch (e) {
+    console.error(`Booking ${bookingId} was converted, but its activity log failed`, e);
+  }
+  created(res, { id: eventId, event_code: code });
 });
 
 module.exports = { list, getOne, create, update, remove, convertFromBooking };

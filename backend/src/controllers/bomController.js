@@ -31,8 +31,24 @@ async function ensureAccess(req, eventId) {
 
 // BoM is locked while awaiting review or after approval
 function ensureEditable(ev) {
+  if (['Completed', 'Cancelled'].includes(ev.event_status)) throw new ApiError(409, 'Materials cannot be changed for a completed or cancelled event');
   if (ev.bom_status === 'Submitted') throw new ApiError(403, 'BoM is submitted and waiting for review — editing is locked');
   if (ev.bom_status === 'Approved') throw new ApiError(403, 'BoM already approved — editing is locked');
+}
+
+function reservationQuantity(value) {
+  return Math.max(1, Math.round(Number(value) || 0));
+}
+
+function ensureStockAvailable(item, quantity) {
+  const required = reservationQuantity(quantity);
+  const available = Number(item.available_quantity || 0);
+  if (available < required) {
+    throw new ApiError(
+      400,
+      `Insufficient stock for "${item.name || item.material_name}": need ${required}, available ${available}. Reduce the quantity before adding or submitting this BoM.`
+    );
+  }
 }
 
 // Staff must accept their assignment before preparing BoM materials
@@ -40,10 +56,14 @@ async function ensureAccepted(req, eventId) {
   if (REVIEWER_ROLES.includes(req.user.role_name)) return;
   const staffId = req.user.staff_id;
   if (!staffId) throw new ApiError(403, 'No staff profile');
-  const [rows] = await pool.query('SELECT response_status FROM staff_assignments WHERE event_id=? AND staff_id=?', [eventId, staffId]);
+  const [rows] = await pool.query(
+    'SELECT response_status FROM staff_assignments WHERE event_id=? AND staff_id=? ORDER BY id DESC',
+    [eventId, staffId]
+  );
   if (!rows[0]) throw new ApiError(403, 'Not assigned to this event');
+  if (rows.some((assignment) => assignment.response_status === 'Accepted')) return;
   if (rows[0].response_status === 'Rejected') throw new ApiError(403, 'This assignment was rejected');
-  if (rows[0].response_status !== 'Accepted') throw new ApiError(403, 'Please accept this assignment before preparing materials');
+  throw new ApiError(403, 'Please accept this assignment before preparing materials');
 }
 
 // GET /bom/inventory — inventory list staff can pick materials from
@@ -74,7 +94,7 @@ const myEvents = asyncHandler(async (req, res) => {
      FROM staff_assignments sa
      JOIN events e ON e.id=sa.event_id
      LEFT JOIN event_bom_items b ON b.event_id=e.id
-     WHERE sa.staff_id=?
+     WHERE sa.staff_id=? AND sa.response_status='Accepted'
      GROUP BY e.id, sa.assigned_role
      ORDER BY e.event_date ASC`,
     [staffId]
@@ -120,8 +140,9 @@ const addItem = asyncHandler(async (req, res) => {
   const itemId = b.item_id ? Number(b.item_id) : null;
 
   if (itemId) {
-    const [inv] = await pool.query('SELECT name, unit FROM inventory_items WHERE id=?', [itemId]);
+    const [inv] = await pool.query('SELECT name, unit, available_quantity FROM inventory_items WHERE id=?', [itemId]);
     if (!inv[0]) throw new ApiError(404, 'Inventory item not found');
+    ensureStockAvailable(inv[0], qty);
     if (!materialName) materialName = inv[0].name;
     if (!b.unit) unit = inv[0].unit || 'pcs';
   }
@@ -134,6 +155,113 @@ const addItem = asyncHandler(async (req, res) => {
   );
   await logActivity(req.user.id, 'create', 'event_bom_items', r.insertId, `Added BoM material ${materialName} x${qty} for event ${eventId}`);
   created(res, { id: r.insertId });
+});
+
+// POST /bom/events/:eventId/items/batch — add selected inventory and custom materials with individual quantities
+const addBatchItems = asyncHandler(async (req, res) => {
+  const eventId = req.params.eventId;
+  const ev = await ensureAccess(req, eventId);
+  await ensureAccepted(req, eventId);
+  ensureEditable(ev);
+
+  const rows = req.body?.items;
+  if (!Array.isArray(rows) || !rows.length) throw new ApiError(400, 'Add at least one material row');
+  if (rows.length > 50) throw new ApiError(400, 'Add no more than 50 materials at a time');
+
+  const normalized = rows.map((row, index) => {
+    if (!row || typeof row !== 'object') throw new ApiError(400, `Invalid material row ${index + 1}`);
+    const itemId = row.item_id === undefined || row.item_id === null || row.item_id === '' ? null : Number(row.item_id);
+    if (itemId !== null && (!Number.isInteger(itemId) || itemId <= 0)) throw new ApiError(400, `Select a valid inventory item for row ${index + 1}`);
+    const quantity = Number(row.quantity_required);
+    if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 99999999.99 || Math.abs(quantity * 100 - Math.round(quantity * 100)) > 1e-8) {
+      throw new ApiError(400, `Enter a quantity with up to two decimal places for row ${index + 1}`);
+    }
+    const materialName = String(row.material_name || '').trim();
+    if (itemId === null && !materialName) throw new ApiError(400, `Select an inventory item or enter a custom material for row ${index + 1}`);
+    if (materialName.length > 150) throw new ApiError(400, `Custom material name is too long for row ${index + 1}`);
+    const unit = String(row.unit || 'pcs').trim() || 'pcs';
+    if (unit.length > 20) throw new ApiError(400, `Unit is too long for row ${index + 1}`);
+    return {
+      item_id: itemId,
+      material_name: materialName,
+      quantity_required: quantity,
+      unit,
+      notes: String(row.notes || '').trim() || null,
+    };
+  });
+
+  const inventoryIds = normalized.filter((row) => row.item_id !== null).map((row) => row.item_id);
+  if (new Set(inventoryIds).size !== inventoryIds.length) {
+    throw new ApiError(400, 'Each inventory item can only appear once in the batch');
+  }
+
+  const conn = await pool.getConnection();
+  let added = 0;
+  try {
+    await conn.beginTransaction();
+    const [lockedEvents] = await conn.query(
+      'SELECT id, event_name, status AS event_status, bom_status FROM events WHERE id=? FOR UPDATE',
+      [eventId]
+    );
+    if (!lockedEvents[0]) throw new ApiError(404, 'Event not found');
+    ensureEditable(lockedEvents[0]);
+
+    let inventoryById = new Map();
+    if (inventoryIds.length) {
+      const placeholders = inventoryIds.map(() => '?').join(', ');
+      const [inventoryRows] = await conn.query(
+        `SELECT id, name, unit, available_quantity FROM inventory_items WHERE id IN (${placeholders}) FOR UPDATE`,
+        inventoryIds
+      );
+      if (inventoryRows.length !== inventoryIds.length) throw new ApiError(404, 'One or more inventory items were not found');
+      inventoryById = new Map(inventoryRows.map((item) => [Number(item.id), item]));
+      normalized.filter((row) => row.item_id !== null).forEach((row) => {
+        ensureStockAvailable(inventoryById.get(row.item_id), row.quantity_required);
+      });
+
+      const [existingRows] = await conn.query(
+        `SELECT item_id FROM event_bom_items WHERE event_id=? AND item_id IN (${placeholders})`,
+        [eventId, ...inventoryIds]
+      );
+      if (existingRows.length) {
+        const existingIds = new Set(existingRows.map((item) => Number(item.item_id)));
+        const duplicateNames = inventoryIds
+          .filter((id) => existingIds.has(id))
+          .map((id) => inventoryById.get(id).name);
+        throw new ApiError(409, `Already in this BoM: ${duplicateNames.join(', ')}`);
+      }
+    }
+
+    const values = normalized.map((row) => {
+      const inventoryItem = row.item_id === null ? null : inventoryById.get(row.item_id);
+      return [
+        eventId,
+        row.item_id,
+        inventoryItem ? inventoryItem.name : row.material_name,
+        inventoryItem ? inventoryItem.unit || 'pcs' : row.unit,
+        row.quantity_required,
+        'Pending',
+        row.notes,
+        req.user.id,
+      ];
+    });
+    await conn.query(
+      `INSERT INTO event_bom_items (event_id, item_id, material_name, unit, quantity_required, status, notes, created_by_user_id)
+       VALUES ${values.map(() => '(?,?,?,?,?,?,?,?)').join(', ')}`,
+      values.flat()
+    );
+    await conn.commit();
+    added = values.length;
+  } catch (e) {
+    try { await conn.rollback(); }
+    catch (rollbackError) { console.error(`Failed to roll back BoM batch for event ${eventId}`, rollbackError); }
+    throw e;
+  } finally {
+    conn.release();
+  }
+
+  await logActivity(req.user.id, 'create', 'event_bom_items', eventId, `Added ${added} material(s) to BoM for event ${ev.event_name}`);
+  created(res, { added }, `${added} material(s) added to BoM`);
 });
 
 // POST /bom/events/:eventId/items/bulk — add many inventory items at once (or all)
@@ -152,10 +280,10 @@ const addAllItems = asyncHandler(async (req, res) => {
   if (Array.isArray(b.item_ids) && b.item_ids.length) {
     const ids = b.item_ids.map(Number).filter((n) => Number.isInteger(n) && n > 0);
     if (!ids.length) throw new ApiError(400, 'No valid item_ids provided');
-    const [rows] = await pool.query(`SELECT id, name, unit FROM inventory_items WHERE id IN (${ids.map(() => '?').join(',')})`, ids);
+    const [rows] = await pool.query(`SELECT id, name, unit, available_quantity FROM inventory_items WHERE id IN (${ids.map(() => '?').join(',')})`, ids);
     candidates = rows;
   } else if (b.all) {
-    const [rows] = await pool.query('SELECT id, name, unit FROM inventory_items ORDER BY name');
+    const [rows] = await pool.query('SELECT id, name, unit, available_quantity FROM inventory_items ORDER BY name');
     candidates = rows;
   } else {
     throw new ApiError(400, 'Provide { all: true } or { item_ids: [...] }');
@@ -166,6 +294,7 @@ const addAllItems = asyncHandler(async (req, res) => {
   const toAdd = candidates.filter((c) => !existingIds.has(Number(c.id)));
 
   if (toAdd.length) {
+    toAdd.forEach((item) => ensureStockAvailable(item, qty));
     const values = toAdd.map((c) => [eventId, c.id, c.name, c.unit || 'pcs', qty, 'Pending', null, req.user.id]);
     await pool.query(
       `INSERT INTO event_bom_items (event_id, item_id, material_name, unit, quantity_required, status, notes, created_by_user_id)
@@ -189,15 +318,38 @@ const updateItem = asyncHandler(async (req, res) => {
 
   const sets = [];
   const vals = [];
+  let nextRequiredQuantity = Number(cur[0].quantity_required);
+  let nextPreparedQuantity = cur[0].quantity_prepared;
   if (b.material_name !== undefined) { sets.push('material_name=?'); vals.push(b.material_name); }
   if (b.unit !== undefined) { sets.push('unit=?'); vals.push(b.unit); }
   if (b.quantity_required !== undefined) {
     const q = Number(b.quantity_required);
-    if (!q || q <= 0) throw new ApiError(400, 'Valid quantity is required');
+    if (!Number.isFinite(q) || q <= 0) throw new ApiError(400, 'Valid quantity is required');
+    nextRequiredQuantity = q;
     sets.push('quantity_required=?'); vals.push(q);
   }
-  if (b.quantity_prepared !== undefined) { sets.push('quantity_prepared=?'); vals.push(b.quantity_prepared === null ? null : Number(b.quantity_prepared)); }
+  if (b.quantity_prepared !== undefined) {
+    if (b.quantity_prepared === null) {
+      nextPreparedQuantity = null;
+    } else {
+      nextPreparedQuantity = Number(b.quantity_prepared);
+      if (!Number.isFinite(nextPreparedQuantity) || nextPreparedQuantity < 0) throw new ApiError(400, 'Valid prepared quantity is required');
+    }
+    sets.push('quantity_prepared=?'); vals.push(nextPreparedQuantity);
+  }
   if (b.notes !== undefined) { sets.push('notes=?'); vals.push(b.notes || null); }
+
+  if (cur[0].item_id && (b.quantity_required !== undefined || b.quantity_prepared !== undefined)) {
+    const [inventoryRows] = await pool.query(
+      'SELECT name, available_quantity FROM inventory_items WHERE id=?',
+      [cur[0].item_id]
+    );
+    if (!inventoryRows[0]) throw new ApiError(404, `Inventory item missing for "${cur[0].material_name}"`);
+    ensureStockAvailable(
+      { ...inventoryRows[0], material_name: cur[0].material_name },
+      nextPreparedQuantity !== null ? nextPreparedQuantity : nextRequiredQuantity
+    );
+  }
 
   let statusChangedToReady = false;
   if (b.status !== undefined) {
@@ -269,16 +421,18 @@ const submitBom = asyncHandler(async (req, res) => {
   const eventId = req.params.eventId;
   const ev = await ensureAccess(req, eventId);
   await ensureAccepted(req, eventId);
+  if (['Completed', 'Cancelled'].includes(ev.event_status)) throw new ApiError(409, 'A BoM cannot be submitted for a completed or cancelled event');
   if (ev.bom_status === 'Submitted') throw new ApiError(400, 'BoM already submitted — waiting for review');
   if (ev.bom_status === 'Approved') throw new ApiError(400, 'BoM already approved');
 
   const [items] = await pool.query('SELECT id FROM event_bom_items WHERE event_id=?', [eventId]);
   if (!items.length) throw new ApiError(400, 'Add at least one material before submitting');
 
-  await pool.query(
-    "UPDATE events SET bom_status='Submitted', bom_submitted_by=?, bom_submitted_at=NOW(), bom_reviewed_by=NULL, bom_reviewed_at=NULL, bom_review_notes=NULL WHERE id=?",
+  const [updated] = await pool.query(
+    "UPDATE events SET bom_status='Submitted', bom_submitted_by=?, bom_submitted_at=NOW(), bom_reviewed_by=NULL, bom_reviewed_at=NULL, bom_review_notes=NULL WHERE id=? AND status NOT IN ('Completed','Cancelled') AND bom_status NOT IN ('Submitted','Approved')",
     [req.user.id, eventId]
   );
+  if (!updated.affectedRows) throw new ApiError(409, 'Event or BoM status changed; reload and try again');
   await logActivity(req.user.id, 'submit', 'events', eventId, `Submitted BoM for approval for event ${ev.event_name}`);
   await notifyReviewers(req, eventId, 'BoM Submitted for Approval', `BoM for "${ev.event_name}" (${items.length} materials) was submitted for review`);
   ok(res, null, 'BoM submitted for approval');
@@ -311,6 +465,11 @@ const reviewBom = asyncHandler(async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
+    const [lockedEvents] = await conn.query('SELECT * FROM events WHERE id=? FOR UPDATE', [eventId]);
+    const lockedEvent = lockedEvents[0];
+    if (!lockedEvent) throw new ApiError(404, 'Event not found');
+    if (lockedEvent.bom_status !== 'Submitted') throw new ApiError(409, 'BoM is no longer awaiting review');
+    if (['Completed', 'Cancelled'].includes(lockedEvent.status)) throw new ApiError(409, 'A BoM cannot be approved for a completed or cancelled event');
     const [items] = await conn.query('SELECT * FROM event_bom_items WHERE event_id=? FOR UPDATE', [eventId]);
     for (const item of items) {
       if (!item.item_id) continue; // custom materials have no stock to deduct
@@ -351,14 +510,15 @@ const reviewBom = asyncHandler(async (req, res) => {
 // Return reserved BoM materials to available stock when the event is completed.
 // Idempotent: only runs once, for Approved BoMs that have not been returned yet.
 // Returns the number of inventory items returned. Used by eventController on completion.
-async function returnMaterialsForEvent(eventId, userId) {
-  const conn = await pool.getConnection();
+async function returnMaterialsForEvent(eventId, userId, transactionConnection = null) {
+  const ownsConnection = !transactionConnection;
+  const conn = transactionConnection || await pool.getConnection();
   try {
-    await conn.beginTransaction();
+    if (ownsConnection) await conn.beginTransaction();
     const [evRows] = await conn.query('SELECT * FROM events WHERE id=? FOR UPDATE', [eventId]);
     const ev = evRows[0];
     if (!ev || ev.bom_status !== 'Approved' || ev.bom_returned_at) {
-      await conn.rollback();
+      if (ownsConnection) await conn.rollback();
       return 0;
     }
     const [items] = await conn.query('SELECT * FROM event_bom_items WHERE event_id=? FOR UPDATE', [eventId]);
@@ -381,13 +541,13 @@ async function returnMaterialsForEvent(eventId, userId) {
       returned += 1;
     }
     await conn.query('UPDATE events SET bom_returned_at=NOW() WHERE id=?', [eventId]);
-    await conn.commit();
+    if (ownsConnection) await conn.commit();
     return returned;
   } catch (e) {
-    await conn.rollback();
+    if (ownsConnection) await conn.rollback();
     throw e;
   } finally {
-    conn.release();
+    if (ownsConnection) conn.release();
   }
 }
 
@@ -494,4 +654,4 @@ const pendingReviews = asyncHandler(async (req, res) => {
   ok(res, rows.map((r) => ({ ...r, item_count: Number(r.item_count || 0), ready_count: Number(r.ready_count || 0) })));
 });
 
-module.exports = { myEvents, listByEvent, addItem, addAllItems, updateItem, removeItem, inventoryList, submitBom, reviewBom, pendingReviews, returnMaterialsForEvent, reportIssue, listIssues, STATUSES };
+module.exports = { myEvents, listByEvent, addItem, addBatchItems, addAllItems, updateItem, removeItem, inventoryList, submitBom, reviewBom, pendingReviews, returnMaterialsForEvent, reportIssue, listIssues, STATUSES };

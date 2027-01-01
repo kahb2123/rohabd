@@ -29,7 +29,7 @@ export default function StaffProgress() {
     setLoading(true);
     try {
       const [a, b] = await Promise.all([api.get('/staff/my-assignments'), api.get('/staff/my-progress')]);
-      setAssignments(a.data.data); setMyProgress(b.data.data);
+      setAssignments(a.data.data.filter((assignment) => assignment.response_status === 'Accepted')); setMyProgress(b.data.data);
     } catch { push('Failed', 'error'); }
     finally { setLoading(false); }
   }, [push]);

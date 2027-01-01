@@ -29,6 +29,7 @@ const create = asyncHandler(async (req, res) => {
       const [conflicts] = await conn.query(
         `SELECT COUNT(*) AS cnt FROM staff_assignments
          WHERE staff_id=? AND status IN ('Assigned','In Progress')
+         AND response_status <> 'Rejected'
          AND NOT (end_datetime <= ? OR start_datetime >= ?)`,
         [b.staff_id, b.start_datetime, b.end_datetime]
       );

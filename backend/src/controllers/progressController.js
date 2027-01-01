@@ -20,7 +20,7 @@ async function canAccessEvent(userId, roleName, staffId, eventId) {
   if (roleName === 'Super Administrator' || roleName === 'Administrator' || roleName === 'Event Manager') return true;
   if (!staffId) return false;
   const [rows] = await pool.query(
-    'SELECT id FROM staff_assignments WHERE event_id=? AND staff_id=?',
+    "SELECT id FROM staff_assignments WHERE event_id=? AND staff_id=? AND response_status='Accepted'",
     [eventId, staffId]
   );
   return rows.length > 0;

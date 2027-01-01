@@ -38,12 +38,14 @@ const respondAssignment = asyncHandler(async (req, res) => {
   );
   const a = rows[0];
   if (!a) throw new ApiError(404, 'Assignment not found');
+  if (a.response_status !== 'Pending') throw new ApiError(409, 'This assignment has already been answered');
 
   const newStatus = action === 'accept' ? 'Accepted' : 'Rejected';
-  await pool.query(
-    'UPDATE staff_assignments SET response_status=?, rejection_reason=?, responded_at=NOW() WHERE id=?',
+  const [updated] = await pool.query(
+    "UPDATE staff_assignments SET response_status=?, rejection_reason=?, responded_at=NOW() WHERE id=? AND response_status='Pending'",
     [newStatus, action === 'reject' ? String(reason).trim() : null, a.id]
   );
+  if (!updated.affectedRows) throw new ApiError(409, 'This assignment has already been answered');
   await logActivity(req.user.id, 'respond', 'staff_assignments', a.id, `${a.staff_name} ${newStatus.toLowerCase()} assignment for event ${a.event_name}${action === 'reject' ? `: ${String(reason).trim()}` : ''}`);
 
   // Notify managers
@@ -81,8 +83,11 @@ const updateMyTask = asyncHandler(async (req, res) => {
   if (!staffId) throw new ApiError(403, 'No staff profile');
   const [t] = await pool.query('SELECT event_id FROM event_tasks WHERE id=?', [taskId]);
   if (!t[0]) throw new ApiError(404, 'Task not found');
-  const [check] = await pool.query('SELECT id FROM staff_assignments WHERE event_id=? AND staff_id=?', [t[0].event_id, staffId]);
-  if (!check.length) throw new ApiError(403, 'Not assigned to this event');
+  const [check] = await pool.query(
+    "SELECT id FROM staff_assignments WHERE event_id=? AND staff_id=? AND response_status='Accepted'",
+    [t[0].event_id, staffId]
+  );
+  if (!check.length) throw new ApiError(403, 'Accept the event assignment before updating tasks');
   const allowed = ['Not Started', 'Assigned', 'In Progress', 'Completed', 'Delayed', 'Blocked'];
   if (!allowed.includes(status)) throw new ApiError(400, 'Invalid status');
   await pool.query('UPDATE event_tasks SET status=? WHERE id=?', [status, taskId]);

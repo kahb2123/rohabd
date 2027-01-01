@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import api from '../../services/api';
 import { useToast } from '../../components/common/Toast';
 import Loading from '../../components/common/Loading';
@@ -6,9 +7,10 @@ import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
 
 export default function ProgressAdmin() {
+  const [searchParams] = useSearchParams();
   const [events, setEvents] = useState([]);
   const [rows, setRows] = useState([]);
-  const [eventId, setEventId] = useState('');
+  const [eventId, setEventId] = useState(() => searchParams.get('event') || '');
   const [category, setCategory] = useState('');
   const [media, setMedia] = useState(null);
   const [blobUrls, setBlobUrls] = useState({});

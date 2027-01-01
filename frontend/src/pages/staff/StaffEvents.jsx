@@ -127,11 +127,13 @@ export default function StaffEvents() {
           <div key={t.id} className="card" style={{ padding: 14, marginBottom: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}><strong>{t.title}</strong><StatusBadge status={t.status} /></div>
             {t.description && <p style={{ fontSize: 14, color: 'var(--gray)' }}>{t.description}</p>}
-            <div className="staff-actions">
-              <button className="btn btn-gold btn-sm" onClick={() => updateTask(t.id, 'In Progress')}>Start</button>
-              <button className="btn btn-primary btn-sm" onClick={() => updateTask(t.id, 'Completed')}>Complete</button>
-              <button className="btn btn-danger btn-sm" onClick={() => updateTask(t.id, 'Blocked')}>Report Problem</button>
-            </div>
+            {resp === 'Accepted' && (
+              <div className="staff-actions">
+                <button className="btn btn-gold btn-sm" onClick={() => updateTask(t.id, 'In Progress')}>Start</button>
+                <button className="btn btn-primary btn-sm" onClick={() => updateTask(t.id, 'Completed')}>Complete</button>
+                <button className="btn btn-danger btn-sm" onClick={() => updateTask(t.id, 'Blocked')}>Report Problem</button>
+              </div>
+            )}
           </div>
         ))}
         {!tasks.length && <p style={{ color: 'var(--gray)' }}>No tasks for this event yet.</p>}
