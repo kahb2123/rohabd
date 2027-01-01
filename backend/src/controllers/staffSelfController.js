@@ -10,11 +10,13 @@ const myAssignments = asyncHandler(async (req, res) => {
   if (!staffId) return ok(res, []);
   const [rows] = await pool.query(
     `SELECT sa.*, e.event_code, e.event_name, e.event_type, e.event_date, e.start_time, e.end_time,
-       e.venue, e.location, e.status AS event_status, c.full_name AS customer_name, c.phone AS customer_phone
+       e.venue, e.location, e.status AS event_status, c.full_name AS customer_name, c.phone AS customer_phone,
+       (SELECT COUNT(*) FROM event_tasks t WHERE t.event_id=e.id) AS task_count,
+       (SELECT COUNT(*) FROM event_tasks t WHERE t.event_id=e.id AND t.status='Completed') AS completed_task_count
      FROM staff_assignments sa
      JOIN events e ON e.id=sa.event_id
      LEFT JOIN customers c ON c.id=e.customer_id
-     WHERE sa.staff_id=? ORDER BY e.event_date ASC`,
+     WHERE sa.staff_id=? ORDER BY sa.created_at DESC, sa.id DESC`,
     [staffId]
   );
   ok(res, rows);
@@ -81,16 +83,32 @@ const updateMyTask = asyncHandler(async (req, res) => {
   const taskId = req.params.id;
   const { status } = req.body;
   if (!staffId) throw new ApiError(403, 'No staff profile');
-  const [t] = await pool.query('SELECT event_id FROM event_tasks WHERE id=?', [taskId]);
+  const [t] = await pool.query('SELECT id, event_id, status FROM event_tasks WHERE id=?', [taskId]);
   if (!t[0]) throw new ApiError(404, 'Task not found');
   const [check] = await pool.query(
     "SELECT id FROM staff_assignments WHERE event_id=? AND staff_id=? AND response_status='Accepted'",
     [t[0].event_id, staffId]
   );
   if (!check.length) throw new ApiError(403, 'Accept the event assignment before updating tasks');
-  const allowed = ['Not Started', 'Assigned', 'In Progress', 'Completed', 'Delayed', 'Blocked'];
-  if (!allowed.includes(status)) throw new ApiError(400, 'Invalid status');
-  await pool.query('UPDATE event_tasks SET status=? WHERE id=?', [status, taskId]);
+  const currentStatus = t[0].status || 'Not Started';
+  const transitions = {
+    'Not Started': ['In Progress', 'Completed', 'Blocked'],
+    Assigned: ['In Progress', 'Completed', 'Blocked'],
+    'In Progress': ['Completed', 'Blocked'],
+    Delayed: ['In Progress', 'Completed', 'Blocked'],
+    Blocked: ['In Progress', 'Completed'],
+    Completed: [],
+  };
+  if (!Object.prototype.hasOwnProperty.call(transitions, status)) throw new ApiError(400, 'Invalid status');
+  if (status === currentStatus) return ok(res, null, 'Task already has this status');
+  if (!transitions[currentStatus]?.includes(status)) {
+    throw new ApiError(409, `Cannot change task from ${currentStatus} to ${status}`);
+  }
+  const [updated] = await pool.query(
+    'UPDATE event_tasks SET status=? WHERE id=? AND status <=> ?',
+    [status, taskId, t[0].status]
+  );
+  if (!updated.affectedRows) throw new ApiError(409, 'Task status changed; reload and try again');
   ok(res, null, 'Task updated');
 });
 

@@ -13,7 +13,7 @@ const list = asyncHandler(async (req, res) => {
   const [rows] = await pool.query(
     `SELECT sa.*, s.full_name AS staff_name, s.position, e.event_name, e.event_date
      FROM staff_assignments sa JOIN staff s ON s.id=sa.staff_id JOIN events e ON e.id=sa.event_id
-     ${whereSql} ORDER BY sa.id DESC`,
+     ${whereSql} ORDER BY sa.created_at DESC, sa.id DESC`,
     params
   );
   ok(res, rows);

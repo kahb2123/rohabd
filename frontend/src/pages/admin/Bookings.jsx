@@ -12,6 +12,11 @@ const STATUSES = ['Pending', 'Under Review', 'Quotation Sent', 'Awaiting Custome
 const BOOKING_ADMIN_STATUSES = ['Pending', 'Under Review', 'Quotation Sent', 'Awaiting Customer Confirmation', 'Confirmed', 'Cancelled', 'Rejected'];
 const newQuotationItem = () => ({ service_name: '', description: '', quantity: '', unit_price: '' });
 const formatMoney = (value) => new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+const newestFirst = (left, right) => {
+  const leftTime = Date.parse(left.created_at || '') || 0;
+  const rightTime = Date.parse(right.created_at || '') || 0;
+  return rightTime - leftTime || Number(right.id || 0) - Number(left.id || 0);
+};
 
 // Status -> Actions mapping
 const getActionsForStatus = (status, hasQuotation, hasEvent = false) => {
@@ -193,7 +198,7 @@ export default function Bookings() {
     setLoading(true);
     try {
       const r = await api.get('/bookings', { params: { search, status: statusFilter } });
-      setRows(r.data.data);
+      setRows([...r.data.data].sort(newestFirst));
     } catch { push('Failed to load bookings', 'error'); }
     finally { setLoading(false); }
   }, [search, statusFilter, push]);

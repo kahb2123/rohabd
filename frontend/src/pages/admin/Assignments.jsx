@@ -4,6 +4,12 @@ import { useToast } from '../../components/common/Toast';
 import Loading from '../../components/common/Loading';
 import StatusBadge from '../../components/common/StatusBadge';
 
+const newestFirst = (left, right) => {
+  const leftTime = Date.parse(left.created_at || '') || 0;
+  const rightTime = Date.parse(right.created_at || '') || 0;
+  return rightTime - leftTime || Number(right.id || 0) - Number(left.id || 0);
+};
+
 export default function Assignments() {
   const [events, setEvents] = useState([]);
   const [staff, setStaff] = useState([]);
@@ -16,7 +22,9 @@ export default function Assignments() {
     setLoading(true);
     try {
       const [a, b, c] = await Promise.all([api.get('/events'), api.get('/staff/availability'), api.get('/staff/assignments')]);
-      setEvents(a.data.data); setStaff(b.data.data); setRows(c.data.data);
+      setEvents([...a.data.data].sort(newestFirst));
+      setStaff(b.data.data);
+      setRows([...c.data.data].sort(newestFirst));
     } catch { push('Failed', 'error'); }
     finally { setLoading(false); }
   }, [push]);

@@ -6,6 +6,14 @@ import StatusBadge from '../../components/common/StatusBadge';
 
 const fmtDateTime = (v) => (v ? new Date(v).toLocaleString('en-GB', { timeZone: 'Africa/Addis_Ababa' }) : '—');
 const fmtDate = (v) => (v ? new Date(v).toLocaleDateString('en-GB', { timeZone: 'Africa/Addis_Ababa' }) : '—');
+const getWorkGroup = (assignment) => {
+  const taskCount = Number(assignment.task_count || 0);
+  const completedTaskCount = Number(assignment.completed_task_count || 0);
+  if (assignment.status === 'Completed' || assignment.event_status === 'Completed' || (taskCount > 0 && completedTaskCount >= taskCount)) return 'completed';
+  if (assignment.response_status === 'Rejected') return 'rejected';
+  if (assignment.response_status === 'Pending') return 'new';
+  return 'in-progress';
+};
 
 export default function StaffEvents() {
   const [rows, setRows] = useState([]);
@@ -15,7 +23,14 @@ export default function StaffEvents() {
   const [rejectReason, setRejectReason] = useState('');
   const [showReject, setShowReject] = useState(false);
   const [responding, setResponding] = useState(false);
+  const [updatingTaskId, setUpdatingTaskId] = useState(null);
   const { push } = useToast();
+  const workGroups = [
+    { id: 'new', title: 'New Assignment', description: 'Review and respond to work assigned to you.', items: rows.filter((assignment) => getWorkGroup(assignment) === 'new') },
+    { id: 'in-progress', title: 'In Progress', description: 'Accepted assignments that are underway or ready to continue.', items: rows.filter((assignment) => getWorkGroup(assignment) === 'in-progress') },
+    { id: 'completed', title: 'Completed', description: 'Finished assignments and completed events.', items: rows.filter((assignment) => getWorkGroup(assignment) === 'completed') },
+  ];
+  const rejectedAssignments = rows.filter((assignment) => getWorkGroup(assignment) === 'rejected');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -34,9 +49,19 @@ export default function StaffEvents() {
   };
 
   const updateTask = async (id, status) => {
-    const t = tasks.find((x) => x.id === id);
-    try { await api.put(`/staff/my-tasks/${id}`, { status }); push('Task updated'); openEvent(selected); }
+    if (updatingTaskId !== null) return;
+    setUpdatingTaskId(id);
+    try {
+      await api.put(`/staff/my-tasks/${id}`, { status });
+      const updatedTasks = tasks.map((task) => task.id === id ? { ...task, status } : task);
+      setTasks(updatedTasks);
+      setRows((current) => current.map((assignment) => assignment.event_id === selected.event_id
+        ? { ...assignment, task_count: updatedTasks.length, completed_task_count: updatedTasks.filter((task) => task.status === 'Completed').length }
+        : assignment));
+      push(status === 'Completed' ? 'Task completed' : status === 'Blocked' ? 'Problem reported for this task' : status === 'In Progress' ? 'Task started' : 'Task updated');
+    }
     catch (e) { push(e.response?.data?.message || 'Failed', 'error'); }
+    finally { setUpdatingTaskId(null); }
   };
 
   const respond = async (action) => {
@@ -129,9 +154,27 @@ export default function StaffEvents() {
             {t.description && <p style={{ fontSize: 14, color: 'var(--gray)' }}>{t.description}</p>}
             {resp === 'Accepted' && (
               <div className="staff-actions">
-                <button className="btn btn-gold btn-sm" onClick={() => updateTask(t.id, 'In Progress')}>Start</button>
-                <button className="btn btn-primary btn-sm" onClick={() => updateTask(t.id, 'Completed')}>Complete</button>
-                <button className="btn btn-danger btn-sm" onClick={() => updateTask(t.id, 'Blocked')}>Report Problem</button>
+                {['Not Started', 'Assigned'].includes(t.status || 'Not Started') && (
+                  <button className="btn btn-gold btn-sm" disabled={updatingTaskId !== null} onClick={() => updateTask(t.id, 'In Progress')}>
+                    {updatingTaskId === t.id ? 'Updating…' : 'Start'}
+                  </button>
+                )}
+                {['Blocked', 'Delayed'].includes(t.status) && (
+                  <button className="btn btn-gold btn-sm" disabled={updatingTaskId !== null} onClick={() => updateTask(t.id, 'In Progress')}>
+                    {updatingTaskId === t.id ? 'Updating…' : 'Resume'}
+                  </button>
+                )}
+                {t.status !== 'Completed' && (
+                  <button className="btn btn-primary btn-sm" disabled={updatingTaskId !== null} onClick={() => updateTask(t.id, 'Completed')}>
+                    {updatingTaskId === t.id ? 'Updating…' : 'Complete'}
+                  </button>
+                )}
+                {!['Completed', 'Blocked'].includes(t.status) && (
+                  <button className="btn btn-danger btn-sm" disabled={updatingTaskId !== null} onClick={() => updateTask(t.id, 'Blocked')}>
+                    {updatingTaskId === t.id ? 'Updating…' : 'Report Problem'}
+                  </button>
+                )}
+                {t.status === 'Completed' && <span className="task-complete-note">Task complete — no further action needed.</span>}
               </div>
             )}
           </div>
@@ -142,17 +185,85 @@ export default function StaffEvents() {
   }
 
   return (
-    <div>
-      <h2 className="serif" style={{ color: 'var(--burgundy)' }}>My Assigned Events</h2>
-      {rows.map((a) => (
-        <div key={a.id} className="card staff-event-card" style={{ padding: 18 }}>
-          <h3>{a.event_name}</h3>
-          <p style={{ color: 'var(--gray)' }}>{fmtDate(a.event_date)} · {a.venue || a.location}</p>
-          <p><strong>Role:</strong> {a.assigned_role} <StatusBadge status={a.status} /> <StatusBadge status={a.response_status || 'Pending'} /></p>
-          <button className="btn btn-primary" onClick={() => openEvent(a)}>View Details & Tasks</button>
+    <div className="staff-work-page">
+      <header className="staff-work-heading">
+        <div>
+          <span className="staff-work-eyebrow">YOUR WORKSPACE</span>
+          <h2 className="serif">My Assigned Work</h2>
+          <p>Review new assignments, continue active work, and revisit completed events.</p>
         </div>
-      ))}
-      {!rows.length && <p>No events assigned yet.</p>}
+        <div className="staff-work-total"><strong>{rows.length}</strong><span>total assignments</span></div>
+      </header>
+
+      {!rows.length ? (
+        <div className="staff-work-empty card">
+          <span className="staff-work-empty-icon" aria-hidden="true">✦</span>
+          <h3>No assignments yet</h3>
+          <p>New work assigned to you will appear here.</p>
+        </div>
+      ) : (
+        <div className="staff-work-groups">
+          {workGroups.map((group) => (
+            <section key={group.id} className={`staff-work-group staff-work-group-${group.id}`}>
+              <div className="staff-work-group-heading">
+                <div className="staff-work-group-title">
+                  <span className="staff-work-group-marker" aria-hidden="true" />
+                  <h3>{group.title}</h3>
+                  <span className="staff-work-count">{group.items.length}</span>
+                </div>
+                <p>{group.description}</p>
+              </div>
+              <div className="staff-work-list">
+                {group.items.map((assignment) => (
+                  <article key={assignment.id} className="staff-work-card">
+                    <div className="staff-work-card-top">
+                      <div className="staff-work-event-title">
+                        {assignment.event_code && <span className="staff-work-event-code">{assignment.event_code}</span>}
+                        <h4>{assignment.event_name}</h4>
+                      </div>
+                      <span className={`staff-work-status staff-work-status-${group.id}`}>
+                        {group.id === 'new' ? 'New assignment' : group.id === 'completed' ? 'Completed' : 'In progress'}
+                      </span>
+                    </div>
+                    <div className="staff-work-meta">
+                      <span><strong>Date</strong>{fmtDate(assignment.event_date)}</span>
+                      <span><strong>Venue</strong>{assignment.venue || assignment.location || 'Not specified'}</span>
+                    </div>
+                    <div className="staff-work-role">
+                      <span className="staff-work-role-icon" aria-hidden="true">✦</span>
+                      <span><strong>{assignment.assigned_role || 'Event Staff'}</strong>{assignment.responsibility || 'Assigned event support'}</span>
+                    </div>
+                    <div className="staff-work-card-footer">
+                      <span className="staff-work-response">
+                        Response: <StatusBadge status={assignment.response_status || 'Pending'} />
+                      </span>
+                      <button className="btn btn-primary btn-sm" onClick={() => openEvent(assignment)}>
+                        {group.id === 'new' ? 'Review assignment' : group.id === 'completed' ? 'View details' : 'Continue work'}
+                        <span aria-hidden="true">→</span>
+                      </button>
+                    </div>
+                  </article>
+                ))}
+                {!group.items.length && <div className="staff-work-group-empty">No {group.title.toLowerCase()} right now.</div>}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+
+      {!!rejectedAssignments.length && (
+        <details className="staff-work-rejected">
+          <summary>Rejected assignments <span>{rejectedAssignments.length}</span></summary>
+          <div className="staff-work-rejected-list">
+            {rejectedAssignments.map((assignment) => (
+              <div key={assignment.id} className="staff-work-rejected-item">
+                <strong>{assignment.event_name}</strong>
+                <span>{fmtDate(assignment.event_date)} · {assignment.rejection_reason || 'No reason provided'}</span>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
     </div>
   );
 }

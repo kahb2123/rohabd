@@ -128,7 +128,7 @@ const list = asyncHandler(async (req, res) => {
        (SELECT id FROM quotations q WHERE q.booking_id=b.id ORDER BY id DESC LIMIT 1) AS latest_quotation_id,
        (SELECT COUNT(*) FROM events e WHERE e.booking_id=b.id) AS event_count
      FROM bookings b JOIN customers c ON c.id=b.customer_id
-     ${whereSql} ORDER BY b.created_at DESC LIMIT ? OFFSET ?`,
+     ${whereSql} ORDER BY b.created_at DESC, b.id DESC LIMIT ? OFFSET ?`,
     [...params, limit, offset]
   );
   const [cnt] = await pool.query(`SELECT COUNT(*) AS total FROM bookings b JOIN customers c ON c.id=b.customer_id ${whereSql}`, params);
